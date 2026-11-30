@@ -18,7 +18,7 @@ from openpilot.selfdrive.ui.sunnypilot.tests.test_alpha_long_mock_car import Fak
 
 # need openpilot longitudinal
 LONG_KEYS = ("RivianResumeEnabled", "SPFollowingTimeOffset", "SPStopDistance", "SPStopDistancePersonality", "LegacySpeedControl",
-             "SPLiveSpeedCorrectionEnabled", "SPCruiseSpeedOffset")
+             "SPLiveSpeedCorrectionEnabled", "SPCruiseSpeedOffset", "RivianCruiseButtonOffset")
 # need openpilot longitudinal or ICBM
 CRUISE_KEYS = ("CustomAccIncrementsEnabled", "SmartCruiseControlVision", "SmartCruiseControlMap", "CurveSpeedControl")
 ICBM = "IntelligentCruiseButtonManagement"  # only without openpilot longitudinal, on a car that offers it
