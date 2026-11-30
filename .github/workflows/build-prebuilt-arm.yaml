@@ -38,10 +38,12 @@ name: Build Prebuilt (ARM)
 #     repo (release "pkl-cache", asset modelpkls_<key>.tar.gz), keyed by the model inputs
 #     (tinygrad gitlink+tree, modeld SConscript, ONNX, transformations, nv12_info, tg_flags,
 #     pipeline scripts). Miss -> pipeline runs in the build container -> asset published.
+#
+# Run by hand only (Actions tab -> Build Prebuilt (ARM) -> Run workflow, or
+# `gh workflow run build-prebuilt-arm.yaml --ref <branch>`). Pushes to upcoming/** and *-src no
+# longer start a build, so a branch is only rebuilt and republished when someone asks for it.
 
 on:
-  push:
-    branches: ['upcoming/**', '*-src']
   workflow_dispatch:
     inputs:
       source_branch:
