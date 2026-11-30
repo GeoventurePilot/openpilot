@@ -85,7 +85,7 @@ def _migrate_tesla_mads_screen_button(_params):
 
 
 def _migrate_rivian_enhanced_mads(_params):
-  # RivianEnhancedMads defaults to Off for fresh installs, but AdventurePilot always ran the enhanced
+  # RivianEnhancedMads defaults to Off for fresh installs, but GeoventurePilot always ran the enhanced
   # Rivian MADS before the setting existed. Seed existing Rivian installs with On to keep that.
   # A fresh install has no known brand yet, so it is skipped and keeps the default; manager_init then
   # writes that default, so this never seeds after the first boot.
