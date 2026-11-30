@@ -22,6 +22,11 @@ class TogglesLayoutMici(NavScroller):
     self._initial_cruise_speed = InitialCruiseSpeedButton()
     self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
     self._curve_speed_toggle = BigParamControl("curve speed control", "CurveSpeedControl")
+    self._model_controls_speed_toggle = BigParamControl("use legacy (chill) speed control", "LegacySpeedControl",
+                                                        description="On: cruise holds the set speed and slows only for a lead car.\n" +
+                                                                    "It will not slow for stop lights, stop signs or curves.\n" +
+                                                                    "Above 20 mph (30 km/h), tap MAX to show it, then again to switch.\n" +
+                                                                    "The set speed and distance bars are light blue while it is on.")
     self._accel_boost_toggle = BigParamControl("acceleration boost", "AccelBoostSP",
                                                description="A small extra push on sunnypilot's own acceleration.\n" +
                                                            "Stronger in Aggressive, gentler in Relaxed.\n" +
@@ -48,6 +53,7 @@ class TogglesLayoutMici(NavScroller):
       self._personality_toggle,
       self._initial_cruise_speed,
       self._curve_speed_toggle,
+      self._model_controls_speed_toggle,
       self._accel_boost_toggle,
       is_metric_toggle,
       ldw_toggle,
@@ -61,6 +67,7 @@ class TogglesLayoutMici(NavScroller):
     # Toggle lists
     self._refresh_toggles = (
       ("CurveSpeedControl", self._curve_speed_toggle),
+      ("LegacySpeedControl", self._model_controls_speed_toggle),
       ("AccelBoostSP", self._accel_boost_toggle),
       ("IsMetric", is_metric_toggle),
       ("IsLdwEnabled", ldw_toggle),
@@ -107,8 +114,10 @@ class TogglesLayoutMici(NavScroller):
     # refresh loop below mirrors the param back into the widget when it's shown again.
     if ui_state.CP is not None:
       long_avail = ui_state.has_longitudinal_control
-      for w in (self._personality_toggle, self._curve_speed_toggle, self._accel_boost_toggle):
+      for w in (self._personality_toggle, self._curve_speed_toggle, self._model_controls_speed_toggle, self._accel_boost_toggle):
         w.set_visible(long_avail)
+      # like the sunnylink setting, this only changes while parked
+      self._model_controls_speed_toggle.set_enabled(lambda: ui_state.is_offroad())
 
     # Refresh toggles from params to mirror external changes
     for key, item in self._refresh_toggles:
