@@ -25,7 +25,7 @@ from openpilot.system.ui.widgets import Widget
 
 # ScreenSaverText param: index into PRESET_TEXTS, CUSTOM_TEXT_MODE for ScreenSaverCustomText,
 # or LOGO_MODE for the image named by ScreenSaverLogo
-PRESET_TEXTS = ("AdventurePilot", "sunnypilot")
+PRESET_TEXTS = ("GeoventurePilot", "sunnypilot")
 CUSTOM_TEXT_MODE = 2
 LOGO_MODE = 3
 MAX_MODE = LOGO_MODE
