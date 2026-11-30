@@ -1,7 +1,7 @@
 """
 Copyright (c) 2026-, Zeph Leggett.
 
-This file is part of AdventurePilot and is licensed under the MIT License.
+This file is part of GeoventurePilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
 jetlink on this fork: the adapter jetlink runs over, and the hooks manager,

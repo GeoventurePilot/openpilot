@@ -1,7 +1,7 @@
 """
 Copyright (c) 2026-, Zeph Leggett.
 
-This file is part of AdventurePilot and is licensed under the MIT License.
+This file is part of GeoventurePilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
 The user's say over the Jetlink setting, shared by the mici and tici models
