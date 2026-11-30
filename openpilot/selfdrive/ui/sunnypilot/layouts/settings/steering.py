@@ -21,7 +21,9 @@ from openpilot.selfdrive.ui.sunnypilot.layouts.settings.steering_sub_layouts.tor
 LANE_CENTERING_DESC = "{main} {note}".format(
   main=tr("Keep the car in the middle of the painted lane instead of wherever the driving model chooses to sit. " +
           "Only acts when both lane lines are clearly visible, and steps aside for lane changes and turn signals."),
-  note=tr("Corrections are small and gentle; a confident model that deliberately moves well off center is left alone."),
+  note=tr("Corrections are small and gentle; a confident model that deliberately moves well off center is left alone. " +
+          "Turning this on turns off Blendful. Deprecated means this feature might be removed in a future version " +
+          "in favor of Blendful."),
 )
 
 
@@ -65,7 +67,7 @@ class SteeringLayout(Widget):
     )
     self._lane_centering_toggle = toggle_item_sp(
       param="LaneCenteringEnabled",
-      title=lambda: tr("Lane Centering"),
+      title=lambda: tr("Lane Centering (deprecated)"),
       description=LANE_CENTERING_DESC,
     )
     self._lane_centering_settings_button = simple_button_item_sp(
@@ -152,6 +154,8 @@ class SteeringLayout(Widget):
 
     self._mads_toggle.action_item.set_enabled(ui_state.is_offroad())
     self._mads_settings_button.action_item.set_enabled(ui_state.is_offroad() and self._mads_toggle.action_item.get_state())
+    # Blendful (Models menu or Sunnylink) can switch this off, so follow the param
+    self._lane_centering_toggle.action_item.set_state(ui_state.params.get_bool("LaneCenteringEnabled"))
     self._lane_centering_settings_button.action_item.set_enabled(self._lane_centering_toggle.action_item.get_state())
     self._blinker_control_options.set_visible(self._blinker_control_toggle.action_item.get_state())
     self._blinker_reengage_delay.set_visible(self._blinker_control_toggle.action_item.get_state())
