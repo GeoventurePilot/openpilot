@@ -16,7 +16,7 @@ import openpilot.selfdrive.ui.sunnypilot.layouts.settings.cruise as cruise
 from openpilot.selfdrive.ui.sunnypilot.tests.test_alpha_long_mock_car import FakeParams
 
 KEPT = ("RivianResumeEnabled", "SPFollowingTimeOffset", "SPStopDistance", "SPStopDistancePersonality", "LegacySpeedControl",
-        "SPLiveSpeedCorrectionEnabled", "SPCruiseSpeedOffset")
+        "SPLiveSpeedCorrectionEnabled", "SPCruiseSpeedOffset", "RivianCruiseButtonOffset")
 
 
 class _Layout(cruise.CruiseLayout):
