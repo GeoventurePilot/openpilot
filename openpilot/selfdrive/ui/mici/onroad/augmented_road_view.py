@@ -204,9 +204,9 @@ class AugmentedRoadView(CameraView):
       self._offroad_label.set_text("start the car to\nuse sunnypilot")
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    # Don't trigger the go-home click if the bookmark swipe or a wheel-icon tap (angle/torque toggle)
-    # consumed this touch.
-    if not self._bookmark_icon.interacting() and not self._hud_renderer.angle_tap_consumed():
+    # Don't trigger the go-home click if the bookmark swipe or a HUD tap (wheel angle/torque toggle,
+    # MAX box Use Legacy (Chill) Speed Control switch) consumed this touch.
+    if not self._bookmark_icon.interacting() and not self._hud_renderer.hud_tap_consumed():
       super()._handle_mouse_release(mouse_pos)
 
   def _render(self, _):
@@ -257,6 +257,8 @@ class AugmentedRoadView(CameraView):
     self._driver_state_renderer.set_position(self._rect.x + 16, self._rect.y + 10)
     self._driver_state_renderer.render()
     self._long_indicator.set_should_draw(not self._hud_renderer.drawing_top_icons())
+    # the distance bars carry the set speed colour, so a mode shown on MAX stays visible while MAX is hidden
+    self._long_indicator.set_bar_tint(self._hud_renderer.set_speed_tint)
     self._long_indicator.render(self._content_rect)
 
     self._hud_renderer.set_can_draw_top_icons(alert_to_render is None)
