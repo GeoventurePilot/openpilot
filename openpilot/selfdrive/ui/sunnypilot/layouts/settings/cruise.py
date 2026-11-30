@@ -79,6 +79,13 @@ class CruiseLayout(Widget):
                      "Eases off in curves and when sunnypilot slows or stops. Never goes past your set speed, and lead-car following still comes first."),
       param="AccelBoostSP")
 
+    self.model_controls_speed_toggle = toggle_item_sp(
+      title=tr("Use Legacy (Chill) Speed Control"),
+      # Keep a literal so the AST translation extractor sees the complete message.
+      # A callable, re-read each frame, so the tap speed follows the metric setting.
+      description=lambda: tr('Off (default): the driving model can slow the car below the set speed, as in Experimental Mode. On: cruise holds the set speed and slows only for a lead car, like the old Chill mode. With it on the car will not slow for stop lights, stop signs or curves; turn on Curve Speed Control for curves. Acceleration Boost has no effect while it is on. Can only be changed here while parked. While driving above {speed}, tap the MAX box to switch it; the set speed shows light blue while it is on.').format(speed="30 km/h" if ui_state.is_metric else "20 mph"),  # noqa: E501
+      param="LegacySpeedControl")
+
     self.custom_acc_toggle = toggle_item_sp(
       title=tr("Custom ACC Speed Increments"),
       description="",
@@ -148,6 +155,7 @@ class CruiseLayout(Widget):
       self.scc_v_toggle,
       self.scc_m_toggle,
       self.curve_speed_toggle,
+      self.model_controls_speed_toggle,
       self.accel_boost_toggle,
       self.custom_acc_toggle,
       self.custom_acc_short_increment,
@@ -171,6 +179,8 @@ class CruiseLayout(Widget):
     self._scroller.show_event()
     self.icbm_toggle.show_description(True)
     self.custom_acc_toggle.show_description(True)
+    # the MAX box tap can change this while driving, after the toggle last read it
+    self.model_controls_speed_toggle.action_item.set_state(ui_state.params.get_bool("LegacySpeedControl"))
 
   def _set_current_panel(self, panel: PanelType):
     self._current_panel = panel
@@ -214,6 +224,7 @@ class CruiseLayout(Widget):
         # instead of leaving it always-on here.
         self.curve_speed_toggle.action_item.set_enabled(has_long)
         self.following_time_offset.action_item.set_enabled(has_long and ui_state.is_offroad())
+        self.model_controls_speed_toggle.action_item.set_enabled(has_long and ui_state.is_offroad())
         self.stop_distance_option.action_item.set_enabled(has_long and ui_state.is_offroad())
         self.stop_distance_personality.action_item.set_enabled(has_long and ui_state.is_offroad())
       else:
@@ -226,6 +237,7 @@ class CruiseLayout(Widget):
         self.scc_m_toggle.action_item.set_enabled(False)
         self.curve_speed_toggle.action_item.set_enabled(False)
         self.following_time_offset.action_item.set_enabled(False)
+        self.model_controls_speed_toggle.action_item.set_enabled(False)
         self.stop_distance_option.action_item.set_enabled(False)
         self.stop_distance_personality.action_item.set_enabled(False)
 
@@ -234,6 +246,7 @@ class CruiseLayout(Widget):
       car_recognized = ui_state.CP.brand != "mock"
       if not has_long and car_recognized:
         ui_state.params.remove("SPFollowingTimeOffset")
+        ui_state.params.remove("LegacySpeedControl")
         ui_state.params.remove("SPStopDistance")
         ui_state.params.remove("SPStopDistancePersonality")
 
@@ -249,6 +262,7 @@ class CruiseLayout(Widget):
       self.icbm_toggle.set_description(tr(ONROAD_ONLY_DESCRIPTION))
       self.rivian_resume_toggle.action_item.set_enabled(False)
       self.following_time_offset.action_item.set_enabled(False)
+      self.model_controls_speed_toggle.action_item.set_enabled(False)
       self.stop_distance_option.action_item.set_enabled(False)
       self.stop_distance_personality.action_item.set_enabled(False)
 
