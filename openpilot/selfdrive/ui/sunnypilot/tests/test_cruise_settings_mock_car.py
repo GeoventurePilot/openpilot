@@ -15,7 +15,8 @@ from openpilot.cereal import custom
 import openpilot.selfdrive.ui.sunnypilot.layouts.settings.cruise as cruise
 from openpilot.selfdrive.ui.sunnypilot.tests.test_alpha_long_mock_car import FakeParams
 
-KEPT = ("RivianResumeEnabled", "SPFollowingTimeOffset", "SPStopDistance", "SPStopDistancePersonality", "LegacySpeedControl")
+KEPT = ("RivianResumeEnabled", "SPFollowingTimeOffset", "SPStopDistance", "SPStopDistancePersonality", "LegacySpeedControl",
+        "SPLiveSpeedCorrectionEnabled", "SPCruiseSpeedOffset")
 
 
 class _Layout(cruise.CruiseLayout):
@@ -34,6 +35,7 @@ def _update(monkeypatch, brand, has_long):
     has_longitudinal_control=has_long,
     params=params,
     is_offroad=lambda: True,
+    is_metric=False,
   )
   monkeypatch.setattr(cruise, "ui_state", fake_ui_state)
   monkeypatch.setattr(cruise.Widget, "_update_state", lambda self: None)
