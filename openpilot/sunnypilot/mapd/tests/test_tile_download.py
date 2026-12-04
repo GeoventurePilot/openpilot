@@ -238,3 +238,12 @@ def test_last_known_position_fallback_and_bad_data():
   assert last_known_position(params).latitude == 1.0  # bad saved value skipped
   params.remove("MapdLastPosition")
   params.remove("LastGPSPositionFused")
+
+
+def test_unregistered_position_key_is_skipped(mocker):
+  # a build without one of the position keys must not crash the settings screen or mapd
+  mocker.patch.object(tile_download, "POSITION_PARAMS", ("NotARealPositionKey", "MapdLastPosition"))
+  params = Params()
+  params.put("MapdLastPosition", json.dumps({"latitude": 3.0, "longitude": 4.0}), block=True)
+  assert last_known_position(params).latitude == 3.0
+  params.remove("MapdLastPosition")

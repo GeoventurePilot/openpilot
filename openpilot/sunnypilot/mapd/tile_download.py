@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from openpilot.common.params import Params
+from openpilot.common.params import Params, UnknownKeyName
 from openpilot.sunnypilot.navd.helpers import Coordinate, coordinate_from_param
 
 TILE_DEGREES = 2
@@ -35,7 +35,7 @@ def last_known_position(params: Params) -> Coordinate | None:
   for key in POSITION_PARAMS:
     try:
       position = coordinate_from_param(key, params)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, UnknownKeyName):  # a key this build does not register is skipped
       position = None
     if position is not None:
       return position
