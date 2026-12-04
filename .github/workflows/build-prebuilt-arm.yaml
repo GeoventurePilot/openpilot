@@ -35,10 +35,12 @@ name: Build Prebuilt (ARM)
 #     compiler native on the aarch64 rootfs, the device CPU as host-program target), the same way
 #     sunnypilot's own model CI builds them. Since 2026-11-29; before, a headless capture pipeline
 #     patched the old tinygrad's internals and cached its pkls as release assets.
+#
+# Run by hand only (Actions tab -> Build Prebuilt (ARM) -> Run workflow, or
+# `gh workflow run build-prebuilt-arm.yaml --ref <branch>`). Pushes to upcoming/** and *-src no
+# longer start a build, so a branch is only rebuilt and republished when someone asks for it.
 
 on:
-  push:
-    branches: ['upcoming/**', '*-src']
   workflow_dispatch:
     inputs:
       source_branch:
