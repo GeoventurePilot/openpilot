@@ -15,12 +15,17 @@ name: Weekly SP Sync
 # upcoming/* are living branches: syncs and features accumulate there until the owner drives them and merges.
 # While an open upcoming/* PR carries the 'testing' label (a drive test is in progress), the sync does nothing,
 # so the build under test never changes underneath it.
-# Schedule fires only from the DEFAULT branch (dev-src). Also dispatchable manually.
+# Run by hand only: there is no schedule, and the prebuilt of each upcoming/* branch is started only
+# when the run is dispatched with build_prebuilt ticked.
 
 on:
-  schedule:
-    - cron: '17 9 * * 1'   # 09:17 UTC Mondays
   workflow_dispatch:
+    inputs:
+      build_prebuilt:
+        description: "Also start Build Prebuilt (ARM) for each upcoming/* branch pushed"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -30,6 +35,8 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      BUILD_PREBUILT: ${{ inputs.build_prebuilt }}
     steps:
       - name: Checkout dev-src
         uses: actions/checkout@v4
@@ -65,7 +72,7 @@ jobs:
             local up=$1 base=$2 title=$3
             if [ -n "$UP_LEASE" ]; then git push --no-verify --force-with-lease="$up:$UP_LEASE" origin "HEAD:$up"
             else git push --no-verify origin "HEAD:$up"; fi
-            gh workflow run build-prebuilt-arm.yaml --ref "$up" -f source_branch="$up"
+            if [ "$BUILD_PREBUILT" = "true" ]; then gh workflow run build-prebuilt-arm.yaml --ref "$up" -f source_branch="$up"; fi
             if [ -z "$(gh pr list --head "$up" --base "$base" --state open --json number --jq '.[].number')" ]; then
               gh pr create --head "$up" --base "$base" --title "$title" --body "Opened by the weekly sunnypilot sync. Add the \`testing\` label while drive-testing; the sync then leaves upcoming/* alone. Merge with a merge commit after \`build\` and the three \`bench/*\` checks pass and the change has been driven (AGENTS.md golden rule 9)."
             fi
