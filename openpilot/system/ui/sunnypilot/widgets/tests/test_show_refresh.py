@@ -9,7 +9,7 @@ a value changed meanwhile (from Sunnylink, or by the car) must not keep showing 
 """
 import pytest
 
-pytest.importorskip("pyray")
+pytest.importorskip("raylib_nb")
 
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.sunnypilot.widgets.list_view import toggle_item_sp, option_item_sp, multiple_button_item_sp
