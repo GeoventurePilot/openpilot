@@ -18,6 +18,9 @@ from openpilot.common.test import OpenpilotTestCase
 
 SpeedLimitSource = custom.LongitudinalPlanSP.SpeedLimit.Source
 
+# A realistic calendar time (December 2026) for unixTimestampMillis, as the GPS daemons publish it.
+GPS_UNIX_MILLIS = 1_797_000_000_000
+
 
 def create_mock(properties, mocker):
   mock = mocker.MagicMock()
@@ -45,8 +48,10 @@ def setup_sm_mock(mocker):
     'speedLimitAheadValid': 0.,
     'speedLimitAheadDistance': 0.,
   }, mocker)
+  # Real GPS messages carry calendar time in unixTimestampMillis and are stamped with time.monotonic() in
+  # logMonoTime. Use both as they really are: a stub with monotonic time in unixTimestampMillis hid a bug.
   gps_data = create_mock({
-    'unixTimestampMillis': time.monotonic() * 1e3,
+    'unixTimestampMillis': GPS_UNIX_MILLIS,
   }, mocker)
   sm_mock = mocker.MagicMock()
   sm_mock.__getitem__.side_effect = lambda key: {
@@ -55,6 +60,7 @@ def setup_sm_mock(mocker):
     'carStateSP': car_state_sp,
     'gpsLocation': gps_data,
   }[key]
+  sm_mock.logMonoTime = {'gpsLocation': int(time.monotonic() * 1e9)}
   return sm_mock
 
 
@@ -140,8 +146,40 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
   def test_old_map_data_ignored(self, resolver_class, policy, mocker):
     resolver = resolver_class()
     resolver.policy = policy
-    sm_mock = mocker.MagicMock()
-    sm_mock['gpsLocation'].unixTimestampMillis = (time.monotonic() - 2 * LIMIT_MAX_MAP_DATA_AGE) * 1e3
+    sm_mock = setup_sm_mock(mocker)
+    gps_age = 2 * LIMIT_MAX_MAP_DATA_AGE
+    sm_mock['gpsLocation'].unixTimestampMillis = GPS_UNIX_MILLIS - gps_age * 1e3
+    sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - gps_age) * 1e9)}
     resolver._get_from_map_data(sm_mock)
     assert resolver.limit_solutions[SpeedLimitSource.map] == 0.
     assert resolver.distance_solutions[SpeedLimitSource.map] == 0.
+
+  def test_recent_map_data_used(self, resolver_class, mocker):
+    # A fresh fix (published 0.5 s ago) with calendar time in unixTimestampMillis must count as fresh.
+    resolver = resolver_class()
+    resolver.policy = Policy.map_data_only
+    sm_mock = setup_sm_mock(mocker)
+    sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 0.5) * 1e9)}
+    resolver.update(20., sm_mock)
+    assert resolver.limit_solutions[SpeedLimitSource.map] == sm_mock['liveMapDataSP'].speedLimit
+
+  @parameterized.expand([(50., True), (2000., False)], names=["distance", "expect_switch"])
+  def test_lower_limit_ahead_switches_within_braking_distance(self, resolver_class, distance, expect_switch, mocker):
+    # 80 km/h zone, 60 km/h ahead, driving at 80 km/h with a 0.5 s old fix. Within braking distance the resolver
+    # must switch to the lower limit early; far away it must not. Before the clock fix the distance to the next
+    # limit came out huge, so the early switch never happened (confirmed on a recorded drive).
+    v_ego = 80 / 3.6
+    resolver = resolver_class()
+    resolver.policy = Policy.map_data_only
+    sm_mock = setup_sm_mock(mocker)
+    lmd = sm_mock['liveMapDataSP']
+    lmd.speedLimit, lmd.speedLimitValid = 80 / 3.6, True
+    lmd.speedLimitAhead, lmd.speedLimitAheadValid, lmd.speedLimitAheadDistance = 60 / 3.6, True, distance
+    sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 0.5) * 1e9)}
+    resolver.update(v_ego, sm_mock)
+    if expect_switch:
+      assert resolver.limit_solutions[SpeedLimitSource.map] == lmd.speedLimitAhead
+      assert 0. < resolver.distance_solutions[SpeedLimitSource.map] < distance
+    else:
+      assert resolver.limit_solutions[SpeedLimitSource.map] == lmd.speedLimit
+      assert resolver.distance_solutions[SpeedLimitSource.map] == 0.
