@@ -4,13 +4,15 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import math
 import random
 import time
 
 from openpilot.common.parameterized import parameterized
 
 from openpilot.cereal import custom
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, APPROACH_ACCEL, APPROACH_T_LAG, \
+  APPROACH_D_MARGIN
 
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver, ALL_SOURCES
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy
@@ -163,23 +165,60 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     resolver.update(20., sm_mock)
     assert resolver.limit_solutions[SpeedLimitSource.map] == sm_mock['liveMapDataSP'].speedLimit
 
-  @parameterized.expand([(50., True), (2000., False)], names=["distance", "expect_switch"])
-  def test_lower_limit_ahead_switches_within_braking_distance(self, resolver_class, distance, expect_switch, mocker):
-    # 80 km/h zone, 60 km/h ahead, driving at 80 km/h with a 0.5 s old fix. Within braking distance the resolver
-    # must switch to the lower limit early; far away it must not. Before the clock fix the distance to the next
-    # limit came out huge, so the early switch never happened (confirmed on a recorded drive).
-    v_ego = 80 / 3.6
+  def _approach_setup(self, resolver_class, mocker, distance, current=80 / 3.6, ahead=60 / 3.6, policy=Policy.map_data_only):
     resolver = resolver_class()
-    resolver.policy = Policy.map_data_only
+    resolver.policy = policy
+    resolver.offset_type = 0
     sm_mock = setup_sm_mock(mocker)
     lmd = sm_mock['liveMapDataSP']
-    lmd.speedLimit, lmd.speedLimitValid = 80 / 3.6, True
-    lmd.speedLimitAhead, lmd.speedLimitAheadValid, lmd.speedLimitAheadDistance = 60 / 3.6, True, distance
+    lmd.speedLimit, lmd.speedLimitValid = current, True
+    lmd.speedLimitAhead, lmd.speedLimitAheadValid, lmd.speedLimitAheadDistance = ahead, True, distance
     sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 0.5) * 1e9)}
+    return resolver, sm_mock
+
+  def test_limit_in_force_does_not_switch_early(self, resolver_class, mocker):
+    # The map limit stays the one in force; a lower limit ahead is handled by the approach profile.
+    resolver, sm_mock = self._approach_setup(resolver_class, mocker, distance=20.)
+    resolver.update(80 / 3.6, sm_mock)
+    assert resolver.speed_limit == 80 / 3.6
+
+  @parameterized.expand([(2000.,), (300.,), (100.,), (10.,)], names=["distance"])
+  def test_approach_profile(self, resolver_class, distance, mocker):
+    # The profile is never below the new limit, falls as the change point gets closer, and is exactly the new limit
+    # inside the margin. It is computed from a fresh fix (0.5 s old); before the clock fix the distance came out huge.
+    v_ego = 80 / 3.6
+    resolver, sm_mock = self._approach_setup(resolver_class, mocker, distance=distance)
     resolver.update(v_ego, sm_mock)
-    if expect_switch:
-      assert resolver.limit_solutions[SpeedLimitSource.map] == lmd.speedLimitAhead
-      assert 0. < resolver.distance_solutions[SpeedLimitSource.map] < distance
-    else:
-      assert resolver.limit_solutions[SpeedLimitSource.map] == lmd.speedLimit
-      assert resolver.distance_solutions[SpeedLimitSource.map] == 0.
+    measured = max(0., distance - v_ego * 0.5)
+    d_eff = measured - v_ego * APPROACH_T_LAG - APPROACH_D_MARGIN
+    expected = math.sqrt((60 / 3.6) ** 2 + 2 * APPROACH_ACCEL * max(0., d_eff))
+    assert resolver.next_speed_limit_final == 60 / 3.6
+    assert math.isclose(resolver.approach_v_target, expected, rel_tol=1e-3)
+    assert math.isclose(resolver.distance, measured, rel_tol=1e-2, abs_tol=0.5)
+    if d_eff <= 0:
+      assert resolver.approach_v_target == 60 / 3.6
+
+  def test_approach_includes_offset(self, resolver_class, mocker):
+    resolver, sm_mock = self._approach_setup(resolver_class, mocker, distance=10.)
+    resolver.update(80 / 3.6, sm_mock)
+    resolver.offset_type, resolver.offset_value, resolver.is_metric = 1, 5, True
+    resolver.frame = 1  # not a params re-read frame, so the offset set above stays
+    resolver.update(80 / 3.6, sm_mock)
+    assert math.isclose(resolver.next_speed_limit_final, (60 + 5) / 3.6)
+    assert math.isclose(resolver.approach_v_target, (60 + 5) / 3.6)
+
+  @parameterized.expand([
+    ("higher_ahead", 90 / 3.6, Policy.map_data_only),
+    ("same_ahead", 80 / 3.6, Policy.map_data_only),
+    ("car_state_only", 60 / 3.6, Policy.car_state_only),
+  ], names=["case", "ahead", "policy"])
+  def test_no_approach(self, resolver_class, case, ahead, policy, mocker):
+    resolver, sm_mock = self._approach_setup(resolver_class, mocker, distance=50., ahead=ahead, policy=policy)
+    resolver.update(80 / 3.6, sm_mock)
+    assert resolver.approach_v_target == 0.
+
+  def test_no_approach_with_stale_gps(self, resolver_class, mocker):
+    resolver, sm_mock = self._approach_setup(resolver_class, mocker, distance=50.)
+    sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 2 * LIMIT_MAX_MAP_DATA_AGE) * 1e9)}
+    resolver.update(80 / 3.6, sm_mock)
+    assert resolver.approach_v_target == 0.
