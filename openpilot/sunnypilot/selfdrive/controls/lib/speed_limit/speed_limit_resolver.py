@@ -4,6 +4,7 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import math
 import time
 
 import openpilot.cereal.messaging as messaging
@@ -13,7 +14,8 @@ from openpilot.common.gps import get_gps_location_service
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD, get_sanitize_int_param
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, LIMIT_ADAPT_ACC
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, APPROACH_ACCEL, APPROACH_T_LAG, \
+  APPROACH_D_MARGIN
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy, OffsetType
 
 SpeedLimitSource = custom.LongitudinalPlanSP.SpeedLimit.Source
@@ -32,6 +34,8 @@ class SpeedLimitResolver:
   distance: float
   source: custom.LongitudinalPlanSP.SpeedLimit.Source
   speed_limit_offset: float
+  approach_v_target: float
+  next_speed_limit_final: float
 
   def __init__(self):
     self.params = Params()
@@ -74,6 +78,13 @@ class SpeedLimitResolver:
     self.speed_limit_final_last = 0.
     self.speed_limit_offset = 0.
 
+    # Lower limit ahead (map data only). approach_v_target is the speed to hold now so that the new limit + offset
+    # is reached at the change point; 0 when there is no lower limit ahead. distance is the distance to it.
+    self._next_limit = 0.
+    self._next_limit_distance = 0.
+    self.next_speed_limit_final = 0.
+    self.approach_v_target = 0.
+
   def update_speed_limit_states(self) -> None:
     self.speed_limit_final = self.speed_limit + self.speed_limit_offset
 
@@ -96,13 +107,14 @@ class SpeedLimitResolver:
       self.offset_type = self.params.get("SpeedLimitOffsetType", return_default=True)
       self.offset_value = self.params.get("SpeedLimitValueOffset", return_default=True)
 
-  def _get_speed_limit_offset(self) -> float:
+  def _get_speed_limit_offset(self, speed_limit: float | None = None) -> float:
+    speed_limit = self.speed_limit if speed_limit is None else speed_limit
     if self.offset_type == OffsetType.off:
       return 0
     elif self.offset_type == OffsetType.fixed:
       return float(self.offset_value * (CV.KPH_TO_MS if self.is_metric else CV.MPH_TO_MS))
     elif self.offset_type == OffsetType.percentage:
-      return float(self.offset_value * 0.01 * self.speed_limit)
+      return float(self.offset_value * 0.01 * speed_limit)
     else:
       raise NotImplementedError("Offset not supported")
 
@@ -117,6 +129,8 @@ class SpeedLimitResolver:
 
   def _get_from_map_data(self, sm: messaging.SubMaster) -> None:
     self._reset_limit_sources(SpeedLimitSource.map)
+    self._next_limit = 0.
+    self._next_limit_distance = 0.
     self._process_map_data(sm)
 
   def _gps_fix_age(self, sm: messaging.SubMaster) -> float:
@@ -144,17 +158,15 @@ class SpeedLimitResolver:
     distance_since_fix = self.v_ego * self._gps_fix_age(sm)
     distance_to_speed_limit_ahead = max(0., map_data.speedLimitAheadDistance - distance_since_fix)
 
+    # The map limit is always the limit in force here. Upstream switched it to the next, lower limit once inside
+    # an ideal 1 m/s^2 braking distance; that left no room for delays and arrived above the new limit. A lower
+    # limit ahead is now handled by the approach profile (_update_approach) instead.
     self.limit_solutions[SpeedLimitSource.map] = speed_limit
     self.distance_solutions[SpeedLimitSource.map] = 0.
 
-    # FIXME-SP: this is not working as expected
-    if 0. < next_speed_limit < self.v_ego:
-      adapt_time = (next_speed_limit - self.v_ego) / LIMIT_ADAPT_ACC
-      adapt_distance = self.v_ego * adapt_time + 0.5 * LIMIT_ADAPT_ACC * adapt_time ** 2
-
-      if distance_to_speed_limit_ahead <= adapt_distance:
-        self.limit_solutions[SpeedLimitSource.map] = next_speed_limit
-        self.distance_solutions[SpeedLimitSource.map] = distance_to_speed_limit_ahead
+    if next_speed_limit > 0.:
+      self._next_limit = next_speed_limit
+      self._next_limit_distance = distance_to_speed_limit_ahead
 
   def _get_source_solution_according_to_policy(self) -> custom.LongitudinalPlanSP.SpeedLimit.Source:
     sources_for_policy = self._policy_to_sources_map[Policy(self.policy)]
@@ -183,6 +195,20 @@ class SpeedLimitResolver:
 
     return speed_limit, distance, source
 
+  def _update_approach(self) -> None:
+    self.next_speed_limit_final = 0.
+    self.approach_v_target = 0.
+
+    # Only a lower limit ahead, only from map data the policy uses, and only with a limit in force to compare with.
+    map_in_policy = SpeedLimitSource.map in self._policy_to_sources_map[Policy(self.policy)]
+    if not (map_in_policy and self.speed_limit > 0. and 0. < self._next_limit < self.speed_limit):
+      return
+
+    self.next_speed_limit_final = self._next_limit + self._get_speed_limit_offset(self._next_limit)
+    d_eff = self._next_limit_distance - self.v_ego * APPROACH_T_LAG - APPROACH_D_MARGIN
+    self.approach_v_target = math.sqrt(self.next_speed_limit_final ** 2 + 2. * APPROACH_ACCEL * max(0., d_eff))
+    self.distance = self._next_limit_distance
+
   def update(self, v_ego: float, sm: messaging.SubMaster) -> None:
     self.v_ego = v_ego
     self.update_params()
@@ -191,5 +217,6 @@ class SpeedLimitResolver:
     self.speed_limit_offset = self._get_speed_limit_offset()
 
     self.update_speed_limit_states()
+    self._update_approach()
 
     self.frame += 1
