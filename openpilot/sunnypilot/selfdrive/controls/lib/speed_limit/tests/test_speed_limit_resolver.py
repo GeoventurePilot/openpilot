@@ -313,3 +313,23 @@ class TestAdvisoryAndLimitEvents(OpenpilotTestCase):
     resolver, sm = self._setup(mocker, Policy.map_data_only)
     self._run(resolver, sm, 60 * KPH, 80 * KPH, 5)
     assert self._run(resolver, sm, 70 * KPH, 80 * KPH) == 0
+
+
+class TestCustomOffsetInResolver(OpenpilotTestCase):
+  def test_custom_offset_applied_in_display_units(self, mocker):
+    resolver = SpeedLimitResolver()
+    resolver.policy = Policy.map_data_only
+    resolver.is_metric = True
+    resolver.offset_type = 3
+    resolver.custom_offset_percentages = [0.] * 4 + [0.1] * 10  # 20-50 km/h: none, 60 km/h and up: +10%
+    resolver.frame = 1
+    sm_mock = setup_sm_mock(mocker)
+    sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 0.5) * 1e9)}
+    lmd = sm_mock['liveMapDataSP']
+    lmd.speedLimit, lmd.speedLimitValid = 80 * KPH, True
+    resolver.update(20., sm_mock)
+    assert math.isclose(resolver.speed_limit_final, 88 * KPH)
+    lmd.speedLimit = 55 * KPH  # halfway between +0 at 50 and +6 at 60
+    resolver.frame = 1
+    resolver.update(20., sm_mock)
+    assert math.isclose(resolver.speed_limit_final, 58 * KPH)
