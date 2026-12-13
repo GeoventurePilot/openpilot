@@ -15,7 +15,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD, get_sanitize_int_param
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, APPROACH_ACCEL, APPROACH_T_LAG, \
-  APPROACH_D_MARGIN
+  APPROACH_D_MARGIN, ADVISORY_RATIO, ADVISORY_MAP_REF_HOLD
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy, OffsetType
 
 SpeedLimitSource = custom.LongitudinalPlanSP.SpeedLimit.Source
@@ -36,6 +36,7 @@ class SpeedLimitResolver:
   speed_limit_offset: float
   approach_v_target: float
   next_speed_limit_final: float
+  limit_event: bool
 
   def __init__(self):
     self.params = Params()
@@ -85,6 +86,18 @@ class SpeedLimitResolver:
     self.next_speed_limit_final = 0.
     self.approach_v_target = 0.
 
+    # True on a frame where a source the policy uses reports a new limit: a non-zero value different from its own
+    # last non-zero value. A source dropping out, or coming back at the same value, is not a new limit.
+    self.limit_event = False
+    self._last_nonzero = {SpeedLimitSource.car: 0., SpeedLimitSource.map: 0.}
+
+    # Advisory camera readings (see ADVISORY_RATIO).
+    self._map_last = 0.
+    self._map_lost_frames = 0
+    self._car_accepted_prev = 0.
+    self._car_ignored_raw = 0.
+    self.car_limit_ignored = False
+
   def update_speed_limit_states(self) -> None:
     self.speed_limit_final = self.speed_limit + self.speed_limit_offset
 
@@ -124,8 +137,31 @@ class SpeedLimitResolver:
 
   def _get_from_car_state(self, sm: messaging.SubMaster) -> None:
     self._reset_limit_sources(SpeedLimitSource.car)
-    self.limit_solutions[SpeedLimitSource.car] = sm['carStateSP'].speedLimit
+    self.limit_solutions[SpeedLimitSource.car] = self._filter_advisory(float(sm['carStateSP'].speedLimit))
     self.distance_solutions[SpeedLimitSource.car] = 0.
+
+  def _filter_advisory(self, car: float) -> float:
+    """Drop a car reading far below the limit in force unless the map agrees: on the first Rivian road test the camera
+    read a slip road's yellow advisory sign (25 km/h) as the limit. Runs after the map has been read this frame."""
+    map_limit = self.limit_solutions[SpeedLimitSource.map]
+    self._map_lost_frames = 0 if map_limit > 0. else self._map_lost_frames + 1
+    if map_limit > 0.:
+      self._map_last = map_limit
+    map_ref = self._map_last if self._map_lost_frames * DT_MDL < ADVISORY_MAP_REF_HOLD else 0.
+
+    if car <= 0. or car != self._car_ignored_raw:
+      self._car_ignored_raw = 0.
+    unit = CV.KPH_TO_MS if self.is_metric else CV.MPH_TO_MS
+    map_agrees = map_limit > 0. and abs(map_limit - car) < unit
+    reference = map_ref if map_ref > 0. else self._car_accepted_prev
+
+    ignore = car > 0. and not map_agrees and (car == self._car_ignored_raw or car < ADVISORY_RATIO * reference - 0.01)
+    # An ignored reading stays ignored until the car reports a different value, even once the reference has gone.
+    self._car_ignored_raw = car if ignore else 0.
+    self.car_limit_ignored = ignore
+    accepted = 0. if ignore else car
+    self._car_accepted_prev = accepted
+    return accepted
 
   def _get_from_map_data(self, sm: messaging.SubMaster) -> None:
     self._reset_limit_sources(SpeedLimitSource.map)
@@ -186,14 +222,24 @@ class SpeedLimitResolver:
 
   def _resolve_limit_sources(self, sm: messaging.SubMaster) -> tuple[float, float, custom.LongitudinalPlanSP.SpeedLimit.Source]:
     """Get limit solutions from each data source"""
-    self._get_from_car_state(sm)
     self._get_from_map_data(sm)
+    self._get_from_car_state(sm)  # after the map: the advisory check compares with it
+    self._update_limit_event()
 
     source = self._get_source_solution_according_to_policy()
     speed_limit = self.limit_solutions[source] if source else 0.
     distance = self.distance_solutions[source] if source else 0.
 
     return speed_limit, distance, source
+
+  def _update_limit_event(self) -> None:
+    self.limit_event = False
+    for source in self._policy_to_sources_map[Policy(self.policy)]:
+      value = self.limit_solutions[source]
+      if value > 0.:
+        if abs(value - self._last_nonzero[source]) > 0.01:
+          self.limit_event = True
+        self._last_nonzero[source] = value
 
   def _update_approach(self) -> None:
     self.next_speed_limit_final = 0.

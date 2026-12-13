@@ -63,11 +63,12 @@ class TestRivianCapMode(OpenpilotTestCase):
     self.events_sp = EventsSP()
     self.alerts = 0
 
-  def step(self, n=1, *, v_ego, cluster, limit, final=None, approach=0., next_final=0., long_enabled=True):
+  def step(self, n=1, *, v_ego, cluster, limit, final=None, approach=0., next_final=0., long_enabled=True, event=True):
     final = limit if final is None else final
     for _ in range(n):
       self.events_sp.clear()
-      self.sla.update(long_enabled, False, v_ego, 0., cluster, limit, final, final > 0., 0., self.events_sp, approach, next_final)
+      self.sla.update(long_enabled, False, v_ego, 0., cluster, limit, final, final > 0., 0., self.events_sp, approach, next_final,
+                      event)
       self.alerts += EventNameSP.speedLimitActive in self.events_sp.events
 
   def engage(self, *, v_ego, cluster, limit):
@@ -145,3 +146,43 @@ class TestRivianCapMode(OpenpilotTestCase):
     self.step(v_ego=60 * MPH, cluster=70 * MPH, limit=50 * MPH, long_enabled=False)
     assert self.sla.state == SpeedLimitAssistState.disabled
     assert self.sla.output_v_target == V_CRUISE_UNSET
+
+
+class TestRivianCapWakeUps(TestRivianCapMode):
+  """Only a real change brings Assist back after the driver stepped it aside (first road test, 2026-12-13)."""
+
+  def _step_aside(self):
+    self.engage(v_ego=50 * MPH, cluster=70 * MPH, limit=40 * MPH)
+    self.step(v_ego=50 * MPH, cluster=57 * MPH, limit=40 * MPH)
+    assert self.sla.state == SpeedLimitAssistState.inactive
+
+  def test_target_change_without_new_limit_stays_aside(self):
+    # The camera's held 40 expires and the map's 50 takes over: the target changes, but nothing new was read.
+    self._step_aside()
+    self.step(50, v_ego=57 * MPH, cluster=57 * MPH, limit=50 * MPH, event=False)
+    assert self.sla.state == SpeedLimitAssistState.inactive
+
+  def test_limit_returning_after_gap_stays_aside(self):
+    self._step_aside()
+    self.step(int(CAP_LIMIT_HOLD / DT_MDL) + 10, v_ego=57 * MPH, cluster=57 * MPH, limit=0., final=40 * MPH, event=False)
+    self.step(20, v_ego=57 * MPH, cluster=57 * MPH, limit=40 * MPH, event=False)
+    assert self.sla.state == SpeedLimitAssistState.inactive
+
+  def test_new_limit_wakes(self):
+    self._step_aside()
+    self.step(v_ego=57 * MPH, cluster=57 * MPH, limit=45 * MPH, event=True)
+    assert self.sla.state in (SpeedLimitAssistState.active, SpeedLimitAssistState.adapting)
+
+  def test_approach_start_wakes_without_event(self):
+    self._step_aside()
+    self.step(v_ego=57 * MPH, cluster=57 * MPH, limit=40 * MPH, approach=38 * MPH, next_final=30 * MPH, event=False)
+    assert self.sla.output_v_target == 38 * MPH
+
+  def test_approach_restarting_after_flicker_stays_aside(self):
+    self._step_aside()
+    self.step(v_ego=57 * MPH, cluster=57 * MPH, limit=40 * MPH, approach=38 * MPH, next_final=30 * MPH, event=False)
+    self.step(v_ego=45 * MPH, cluster=60 * MPH, limit=40 * MPH, approach=37 * MPH, next_final=30 * MPH, event=False)
+    assert self.sla.state == SpeedLimitAssistState.inactive  # driver changed the set speed during the slow-down
+    self.step(5, v_ego=45 * MPH, cluster=60 * MPH, limit=40 * MPH, event=False)  # map flicker: no limit ahead
+    self.step(v_ego=45 * MPH, cluster=60 * MPH, limit=40 * MPH, approach=36 * MPH, next_final=30 * MPH, event=False)
+    assert self.sla.state == SpeedLimitAssistState.inactive

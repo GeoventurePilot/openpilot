@@ -12,7 +12,8 @@ from openpilot.common.parameterized import parameterized
 
 from openpilot.cereal import custom
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, APPROACH_ACCEL, APPROACH_T_LAG, \
-  APPROACH_D_MARGIN
+  APPROACH_D_MARGIN, ADVISORY_MAP_REF_HOLD
+from openpilot.common.realtime import DT_MDL
 
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver, ALL_SOURCES
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy
@@ -32,8 +33,9 @@ def create_mock(properties, mocker):
 
 
 def setup_sm_mock(mocker):
-  cruise_speed_limit = random.uniform(0, 120)
-  live_map_data_limit = random.uniform(0, 120)
+  # Within a factor of two of each other, so the advisory-sign check never drops the car's limit here.
+  cruise_speed_limit = random.uniform(60, 120)
+  live_map_data_limit = random.uniform(60, 120)
 
   car_state = create_mock({
     'gasPressed': False,
@@ -222,3 +224,92 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 2 * LIMIT_MAX_MAP_DATA_AGE) * 1e9)}
     resolver.update(80 / 3.6, sm_mock)
     assert resolver.approach_v_target == 0.
+
+
+KPH = 1 / 3.6
+
+
+class TestAdvisoryAndLimitEvents(OpenpilotTestCase):
+  """First Rivian road test (route 00000115, 2026-12-13): a slip road's advisory 25 km/h read as the limit, and
+  Assist woken mid-section by a source dropping out."""
+
+  def _setup(self, mocker, policy=Policy.combined):
+    resolver = SpeedLimitResolver()
+    resolver.policy = policy
+    resolver.offset_type = 0
+    resolver.is_metric = True
+    resolver.frame = 1  # keep the values set above: no params re-read on the frames these tests run
+    sm_mock = setup_sm_mock(mocker)
+    sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 0.5) * 1e9)}
+    return resolver, sm_mock
+
+  @staticmethod
+  def _run(resolver, sm_mock, car, map_limit, n=1):
+    sm_mock['carStateSP'].speedLimit = car
+    lmd = sm_mock['liveMapDataSP']
+    lmd.speedLimit, lmd.speedLimitValid = map_limit, map_limit > 0.
+    events = 0
+    for _ in range(n):
+      resolver.frame = 1
+      resolver.update(20., sm_mock)
+      events += resolver.limit_event
+    return events
+
+  def test_slip_road_advisory_ignored(self, mocker):
+    resolver, sm = self._setup(mocker)
+    self._run(resolver, sm, 0., 80 * KPH, 10)
+    self._run(resolver, sm, 25 * KPH, 80 * KPH, 10)
+    assert resolver.car_limit_ignored
+    assert resolver.speed_limit == 80 * KPH
+    # The map then stops giving a limit: the last one is the reference for a while, then the reading stays ignored
+    # because it hasn't changed.
+    self._run(resolver, sm, 25 * KPH, 0., int(ADVISORY_MAP_REF_HOLD / DT_MDL) + 20)
+    assert resolver.car_limit_ignored
+    assert resolver.speed_limit == 0.
+    # A different reading (the 80 sign on the highway) is used again.
+    self._run(resolver, sm, 80 * KPH, 0.)
+    assert not resolver.car_limit_ignored
+    assert resolver.speed_limit == 80 * KPH
+
+  @parameterized.expand([("half", 40.), ("to_50", 50.)], names=["case", "new"])
+  def test_real_drop_accepted(self, case, new, mocker):
+    resolver, sm = self._setup(mocker, Policy.car_state_only)
+    self._run(resolver, sm, 80 * KPH, 0., 5)
+    self._run(resolver, sm, new * KPH, 0.)
+    assert resolver.speed_limit == new * KPH
+
+  def test_big_drop_accepted_when_map_agrees(self, mocker):
+    resolver, sm = self._setup(mocker)
+    self._run(resolver, sm, 80 * KPH, 80 * KPH, 5)
+    self._run(resolver, sm, 30 * KPH, 30 * KPH)
+    assert not resolver.car_limit_ignored
+    assert resolver.speed_limit == 30 * KPH
+
+  def test_no_reference_reading_used(self, mocker):
+    resolver, sm = self._setup(mocker, Policy.car_state_only)
+    self._run(resolver, sm, 25 * KPH, 0.)
+    assert resolver.speed_limit == 25 * KPH
+
+  def test_map_gap_returning_same_value_is_not_new(self, mocker):
+    resolver, sm = self._setup(mocker, Policy.map_data_only)
+    assert self._run(resolver, sm, 0., 80 * KPH) == 1
+    assert self._run(resolver, sm, 0., 0., 300) == 0
+    assert self._run(resolver, sm, 0., 80 * KPH, 5) == 0
+    assert self._run(resolver, sm, 0., 60 * KPH) == 1
+
+  def test_held_camera_expiring_is_not_new(self, mocker):
+    resolver, sm = self._setup(mocker)
+    self._run(resolver, sm, 60 * KPH, 80 * KPH, 5)
+    assert resolver.speed_limit == 60 * KPH
+    assert self._run(resolver, sm, 0., 80 * KPH, 5) == 0
+    assert resolver.speed_limit == 80 * KPH
+
+  def test_new_camera_reading_is_new(self, mocker):
+    resolver, sm = self._setup(mocker)
+    self._run(resolver, sm, 60 * KPH, 80 * KPH, 5)
+    assert self._run(resolver, sm, 80 * KPH, 80 * KPH) == 1
+
+  def test_source_outside_policy_is_not_new(self, mocker):
+    resolver, sm = self._setup(mocker, Policy.map_data_only)
+    self._run(resolver, sm, 60 * KPH, 80 * KPH, 5)
+    assert self._run(resolver, sm, 70 * KPH, 80 * KPH) == 0
