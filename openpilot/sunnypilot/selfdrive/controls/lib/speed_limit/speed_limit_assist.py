@@ -102,6 +102,9 @@ class SpeedLimitAssist:
     self._cap_limit_lost_frames = 0
     self._cap_target_limit_conv = 0
     self._cap_target_limit_conv_prev = 0
+    self._limit_event = True
+    self._cap_approaching_prev = False
+    self._cap_approach_target_conv = 0
 
     self._plus_hold = 0.
     self._minus_hold = 0.
@@ -409,6 +412,18 @@ class SpeedLimitAssist:
     self._cap_target_limit_conv = round(target_limit * speed_conv)
     new_target_limit = self._cap_target_limit_conv != self._cap_target_limit_conv_prev and self._cap_target_limit_conv > 0
 
+    # Only a real change brings Assist back after the driver stepped it aside: a source reporting a new limit, or
+    # the start of a slow-down for a lower limit ahead. A source dropping out (the camera's held reading expiring,
+    # a map gap) also changes the target, and on the first road test that woke Assist mid-section for no visible
+    # reason. A slow-down that restarts after a map flicker, for the same limit ahead, is not new either.
+    approach_started = approaching and not self._cap_approaching_prev and self._cap_target_limit_conv != self._cap_approach_target_conv
+    if approaching:
+      self._cap_approach_target_conv = self._cap_target_limit_conv
+    elif not has_limit or self._cap_target_limit_conv == self._cap_approach_target_conv:
+      self._cap_approach_target_conv = 0  # arrived, or no limit: a later slow-down for the same value is new again
+    self._cap_approaching_prev = approaching
+    new_target_limit = new_target_limit and (self._limit_event or approach_started)
+
     # Any change to the set speed by the driver steps Assist aside until the next new limit.
     if self.v_cruise_cluster_changed and self.long_engaged_timer <= 0:
       self._cap_suspended = True
@@ -456,7 +471,7 @@ class SpeedLimitAssist:
 
   def update(self, long_enabled: bool, long_override: bool, v_ego: float, a_ego: float, v_cruise_cluster: float, speed_limit: float,
              speed_limit_final_last: float, has_speed_limit: bool, distance: float, events_sp: EventsSP,
-             approach_v_target: float = 0., next_speed_limit_final: float = 0.) -> None:
+             approach_v_target: float = 0., next_speed_limit_final: float = 0., limit_event: bool = True) -> None:
     self.long_enabled = long_enabled
     self.v_ego = v_ego
     self.a_ego = a_ego
@@ -467,6 +482,7 @@ class SpeedLimitAssist:
     self._distance = distance
     self._approach_v_target = approach_v_target
     self._next_speed_limit_final = next_speed_limit_final
+    self._limit_event = limit_event
 
     self.update_params()
     self.update_calculations(v_cruise_cluster)

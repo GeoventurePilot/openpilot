@@ -17,6 +17,12 @@ APPROACH_ACCEL = 0.8  # m/s^2 Braking rate the profile plans for.
 APPROACH_T_LAG = 1.0  # s Planner tracking, actuator and GPS delay, covered as distance at the current speed.
 APPROACH_D_MARGIN = 15.  # m Error in where the map puts the change point.
 
+# Advisory signs: the Rivian camera reports a yellow "recommended speed" sign (e.g. 25 km/h on a highway slip road)
+# in the same field as a real limit. A car reading below this fraction of the limit in force is ignored unless the
+# map agrees. A real drop to exactly half (80 to 40 km/h) still counts.
+ADVISORY_RATIO = 0.5
+ADVISORY_MAP_REF_HOLD = 10.  # s Keep using the last map limit as the reference this long after the map stops giving one.
+
 # Speed Limit Assist constants
 PCM_LONG_REQUIRED_MAX_SET_SPEED = {
   True: (33.3333, 36.1111),  # km/h, (120, 130)
