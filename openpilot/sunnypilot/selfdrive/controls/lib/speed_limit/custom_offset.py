@@ -4,15 +4,13 @@ Custom speed limit offset: a "drive at" speed for each common limit (issue #23).
 The driver sets, for each limit in the table, the speed to drive at: from the limit itself up to 20% above it, in
 steps of 2 km/h or 1 mph. km/h and mph have separate tables because their signs differ; the display units choose.
 
-A higher limit never gets a smaller percentage than a lower one: each entry's percentage is raised to at least the
-largest percentage set below it. This is applied when the offset is used, not by rewriting the other settings, so it
+A higher limit never gets a smaller increase than a lower one: each entry's increase (in km/h or mph) is raised to at
+least the largest increase set below it. This is applied when the offset is used, not by rewriting the other settings, so it
 behaves the same whichever order the values are set in, on the device or from Sunnylink.
 
 A limit between two table entries uses the increment interpolated between them. Below the first or above the last
 entry, the increment is extrapolated along the line through the two end entries, kept between no increase and 20%.
 """
-import math
-
 import numpy as np
 
 KPH_LIMITS = tuple(range(20, 151, 10))
@@ -34,34 +32,32 @@ def max_drive_at(limit: int) -> int:
   return round(limit * (1. + MAX_INCREASE))
 
 
-def effective_percentages(drive_at: list[float], limits: tuple[int, ...]) -> list[float]:
-  """Each entry's increase as a fraction of its limit, clipped to [0, MAX_INCREASE] and raised to at least the largest
-  increase set for a lower limit."""
+def effective_increments(drive_at: list[float], limits: tuple[int, ...]) -> list[float]:
+  """Each entry's increase over its limit in display units, clipped to [0, MAX_INCREASE of the limit] and raised to at
+  least the largest increase set for a lower limit."""
   out = []
   floor = 0.
   for limit, v in zip(limits, drive_at, strict=True):
-    pct = min(max(v / limit - 1., 0.), MAX_INCREASE)
-    floor = max(floor, pct)
+    floor = max(floor, min(max(v - limit, 0.), limit * MAX_INCREASE))
     out.append(floor)
   return out
 
 
 def lowest_drive_at(drive_at: list[float], limits: tuple[int, ...]) -> list[int]:
-  """For each entry, the lowest drive-at speed that takes effect: its own limit, raised by the largest percentage set
-  for a lower limit. A setting below this is overridden, so the settings screen starts each control here."""
+  """For each entry, the lowest drive-at speed that takes effect: its own limit plus the largest increase set for a
+  lower limit. A setting below this is overridden, so the settings screen starts each control here."""
   out = []
   floor = 0.
   for limit, v in zip(limits, drive_at, strict=True):
-    out.append(min(math.floor(limit * (1. + floor) + 0.01), max_drive_at(limit)))  # rounded down, as the drive is
-    floor = max(floor, min(max(v / limit - 1., 0.), MAX_INCREASE))
+    out.append(min(int(limit + floor), max_drive_at(limit)))
+    floor = max(floor, min(max(v - limit, 0.), limit * MAX_INCREASE))
   return out
 
 
-def offset_for(limit: float, percentages: list[float], limits: tuple[int, ...]) -> float:
+def offset_for(limit: float, increments: list[float], limits: tuple[int, ...]) -> float:
   """The offset to add to a limit, both in display units."""
-  if limit <= 0. or not percentages:
+  if limit <= 0. or not increments:
     return 0.
-  increments = [lim * pct for lim, pct in zip(limits, percentages, strict=True)]
   if limits[0] <= limit <= limits[-1]:
     return float(np.interp(limit, limits, increments))
   i = 0 if limit < limits[0] else -2
@@ -70,7 +66,7 @@ def offset_for(limit: float, percentages: list[float], limits: tuple[int, ...]) 
   return float(np.clip(increment, 0., limit * MAX_INCREASE))
 
 
-def load_percentages(params, is_metric: bool) -> list[float]:
+def load_increments(params, is_metric: bool) -> list[float]:
   limits = table_limits(is_metric)
   drive_at = []
   for limit in limits:
@@ -79,4 +75,4 @@ def load_percentages(params, is_metric: bool) -> list[float]:
     except Exception:  # unknown key on a device that hasn't rebooted since the update: no offset
       value = None
     drive_at.append(float(value) if value is not None else float(limit))
-  return effective_percentages(drive_at, limits)
+  return effective_increments(drive_at, limits)

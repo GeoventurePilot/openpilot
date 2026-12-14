@@ -322,7 +322,7 @@ class TestCustomOffsetInResolver(OpenpilotTestCase):
     resolver.policy = Policy.map_data_only
     resolver.is_metric = True
     resolver.offset_type = 3
-    resolver.custom_offset_percentages = [0.] * 4 + [0.1] * 10  # 20-50 km/h: none, 60 km/h and up: +10%
+    resolver.custom_offset_increments = [0.] * 4 + [6., 7., 8., 9., 10., 11., 12., 13., 14., 15.]  # 20-50 km/h: none, then +6 up
     resolver.frame = 1
     sm_mock = setup_sm_mock(mocker)
     sm_mock.logMonoTime = {'gpsLocation': int((time.monotonic() - 0.5) * 1e9)}
