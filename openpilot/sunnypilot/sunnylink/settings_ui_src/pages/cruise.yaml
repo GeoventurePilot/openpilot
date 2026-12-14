@@ -297,7 +297,7 @@ sections:
     - key: SpeedLimitCustomKph20
       widget: option
       title: Limit 20 km/h
-      description: Speed to drive at for each speed limit, from the limit itself up to 20% above it. A higher limit never uses a smaller percentage than a lower one, and limits between these values use an increase interpolated from the ones either side. Only the table for the display units applies.
+      description: Speed to drive at for each speed limit, from the limit itself up to 20% above it. A higher limit never uses a smaller percentage than a lower one, so a value set below that is overridden (the device settings screen shows the value used). Limits between these values use an increase interpolated from the ones either side. Only the table for the display units applies.
       min: 20
       max: 24
       step: 2
@@ -452,7 +452,7 @@ sections:
     - key: SpeedLimitCustomMph10
       widget: option
       title: Limit 10 mph
-      description: Speed to drive at for each speed limit, from the limit itself up to 20% above it. A higher limit never uses a smaller percentage than a lower one, and limits between these values use an increase interpolated from the ones either side. Only the table for the display units applies.
+      description: Speed to drive at for each speed limit, from the limit itself up to 20% above it. A higher limit never uses a smaller percentage than a lower one, so a value set below that is overridden (the device settings screen shows the value used). Limits between these values use an increase interpolated from the ones either side. Only the table for the display units applies.
       min: 10
       max: 12
       step: 1

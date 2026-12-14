@@ -5,7 +5,7 @@ interpolation between table entries.
 import math
 
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.custom_offset import KPH_LIMITS, MPH_LIMITS, MAX_INCREASE, \
-  effective_percentages, max_drive_at, offset_for, param_name
+  effective_percentages, lowest_drive_at, max_drive_at, offset_for, param_name
 
 
 def _table(limits, overrides):
@@ -54,3 +54,15 @@ class TestCustomOffset:
     assert param_name(False, 85) == "SpeedLimitCustomMph85"
     assert max_drive_at(50) == 60
     assert max_drive_at(25) == 30
+
+  def test_lowest_drive_at_starts_where_a_setting_takes_effect(self):
+    # The table on Geomglot's 3X: 60 -> 70 (+16.7%) overrides 70 -> 72, so the 70 control starts at 82, + gives 84.
+    drive_at = _table(KPH_LIMITS, {20: 22, 60: 70, 70: 72})
+    lowest = dict(zip(KPH_LIMITS, lowest_drive_at(drive_at, KPH_LIMITS), strict=True))
+    assert lowest[20] == 20 and lowest[30] == 33 and lowest[60] == 66  # a row's own setting doesn't raise itself
+    assert lowest[70] == 82 and lowest[80] == 93 and lowest[150] == 175
+    assert all(lowest[lim] <= max_drive_at(lim) for lim in KPH_LIMITS)
+    # whatever the control shows is what's used: max(own, lowest) gives the same percentage as the floor rule
+    pct = effective_percentages(drive_at, KPH_LIMITS)
+    for lim, v, lo, p in zip(KPH_LIMITS, drive_at, lowest_drive_at(drive_at, KPH_LIMITS), pct, strict=True):
+      assert abs(max(v, lo) - lim * (1 + p)) <= 0.5

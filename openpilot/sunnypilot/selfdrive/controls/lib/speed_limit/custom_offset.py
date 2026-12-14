@@ -44,6 +44,17 @@ def effective_percentages(drive_at: list[float], limits: tuple[int, ...]) -> lis
   return out
 
 
+def lowest_drive_at(drive_at: list[float], limits: tuple[int, ...]) -> list[int]:
+  """For each entry, the lowest drive-at speed that takes effect: its own limit, raised by the largest percentage set
+  for a lower limit. A setting below this is overridden, so the settings screen starts each control here."""
+  out = []
+  floor = 0.
+  for limit, v in zip(limits, drive_at, strict=True):
+    out.append(min(round(limit * (1. + floor)), max_drive_at(limit)))
+    floor = max(floor, min(max(v / limit - 1., 0.), MAX_INCREASE))
+  return out
+
+
 def offset_for(limit: float, percentages: list[float], limits: tuple[int, ...]) -> float:
   """The offset to add to a limit, both in display units."""
   if limit <= 0. or not percentages:
@@ -62,7 +73,7 @@ def load_percentages(params, is_metric: bool) -> list[float]:
   for limit in limits:
     try:
       value = params.get(param_name(is_metric, limit), return_default=True)
-    except Exception:  # noqa: BLE001  unknown key on a device that hasn't rebooted since the update: no offset
+    except Exception:  # unknown key on a device that hasn't rebooted since the update: no offset
       value = None
     drive_at.append(float(value) if value is not None else float(limit))
   return effective_percentages(drive_at, limits)
