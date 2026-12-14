@@ -17,7 +17,7 @@ from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD, get_sanitize_int_param
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, LIMIT_MIN, APPROACH_ACCEL, APPROACH_T_LAG, \
   APPROACH_D_MARGIN, ADVISORY_RATIO, ADVISORY_MAP_REF_HOLD
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy, OffsetType
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.custom_offset import load_percentages, offset_for, table_limits
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.custom_offset import load_increments, offset_for, table_limits
 
 SpeedLimitSource = custom.LongitudinalPlanSP.SpeedLimit.Source
 
@@ -73,7 +73,7 @@ class SpeedLimitResolver:
       self.params
     )
     self.offset_value = self.params.get("SpeedLimitValueOffset", return_default=True)
-    self.custom_offset_percentages = load_percentages(self.params, self.is_metric) if self.offset_type == OffsetType.custom else []
+    self.custom_offset_increments = load_increments(self.params, self.is_metric) if self.offset_type == OffsetType.custom else []
 
     self.speed_limit = 0.
     self.speed_limit_last = 0.
@@ -122,7 +122,7 @@ class SpeedLimitResolver:
       self.offset_type = self.params.get("SpeedLimitOffsetType", return_default=True)
       self.offset_value = self.params.get("SpeedLimitValueOffset", return_default=True)
       if self.offset_type == OffsetType.custom:
-        self.custom_offset_percentages = load_percentages(self.params, self.is_metric)
+        self.custom_offset_increments = load_increments(self.params, self.is_metric)
 
   def _get_speed_limit_offset(self, speed_limit: float | None = None) -> float:
     """The offset to add to a limit. A positive offset is trimmed so the limit plus offset is a whole number of
@@ -145,7 +145,7 @@ class SpeedLimitResolver:
       return float(self.offset_value * 0.01 * speed_limit)
     elif self.offset_type == OffsetType.custom:
       to_display = CV.MS_TO_KPH if self.is_metric else CV.MS_TO_MPH
-      offset = offset_for(speed_limit * to_display, self.custom_offset_percentages, table_limits(self.is_metric))
+      offset = offset_for(speed_limit * to_display, self.custom_offset_increments, table_limits(self.is_metric))
       return float(offset / to_display)
     else:
       raise NotImplementedError("Offset not supported")
