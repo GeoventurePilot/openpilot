@@ -263,7 +263,7 @@ class TestSpeedLimitCustomOffsets(OpenpilotTestCase):
 
   def test_every_table_entry_is_editable(self, schema):
     """Issue #23: one drive-at setting per limit, from the limit up to 20% above it, in steps of 2 km/h or 1 mph."""
-    for is_metric, limits, step in ((True, range(20, 151, 10), 2), (False, range(10, 86, 5), 1)):
+    for is_metric, limits, step in ((True, range(20, 151, 10), 2), (False, range(10, 96, 5), 1)):
       for limit in limits:
         key = f"SpeedLimitCustom{'Kph' if is_metric else 'Mph'}{limit}"
         item = _find_item(schema, key)

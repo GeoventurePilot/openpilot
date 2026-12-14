@@ -9,12 +9,12 @@ largest percentage set below it. This is applied when the offset is used, not by
 behaves the same whichever order the values are set in, on the device or from Sunnylink.
 
 A limit between two table entries uses the increment interpolated between them. Below the first or above the last
-entry, that entry's percentage applies.
+entry, the increment is extrapolated along the line through the two end entries, kept between no increase and 20%.
 """
 import numpy as np
 
 KPH_LIMITS = tuple(range(20, 151, 10))
-MPH_LIMITS = tuple(range(10, 86, 5))
+MPH_LIMITS = tuple(range(10, 96, 5))
 MAX_INCREASE = 0.2  # fraction of the limit
 KPH_STEP = 2
 MPH_STEP = 1
@@ -59,12 +59,13 @@ def offset_for(limit: float, percentages: list[float], limits: tuple[int, ...]) 
   """The offset to add to a limit, both in display units."""
   if limit <= 0. or not percentages:
     return 0.
-  if limit <= limits[0]:
-    return limit * percentages[0]
-  if limit >= limits[-1]:
-    return limit * percentages[-1]
   increments = [lim * pct for lim, pct in zip(limits, percentages, strict=True)]
-  return float(np.interp(limit, limits, increments))
+  if limits[0] <= limit <= limits[-1]:
+    return float(np.interp(limit, limits, increments))
+  i = 0 if limit < limits[0] else -2
+  slope = (increments[i + 1] - increments[i]) / (limits[i + 1] - limits[i])
+  increment = increments[i] + slope * (limit - limits[i])
+  return float(np.clip(increment, 0., limit * MAX_INCREASE))
 
 
 def load_percentages(params, is_metric: bool) -> list[float]:

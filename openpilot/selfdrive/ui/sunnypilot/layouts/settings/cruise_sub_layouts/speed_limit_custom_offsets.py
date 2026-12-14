@@ -19,7 +19,8 @@ from openpilot.system.ui.widgets.scroller_tici import Scroller
 CUSTOM_OFFSETS_DESCRIPTION = tr("Speed to drive at for each speed limit, from the limit itself up to 20% above it. " +
                                 "A higher limit never uses a smaller percentage than a lower one, so each control starts " +
                                 "at the percentage set below it; to go lower, lower that one first. Limits between these " +
-                                "values use an increase interpolated from the ones either side.")
+                                "values use an increase interpolated from the ones either side, and limits beyond the table " +
+                                "continue the trend of the two end values, up to 20%.")
 
 
 class SpeedLimitCustomOffsetsLayout(Widget):

@@ -349,6 +349,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SpeedLimitCustomMph75", {PERSISTENT | BACKUP, INT, "75"}},
     {"SpeedLimitCustomMph80", {PERSISTENT | BACKUP, INT, "80"}},
     {"SpeedLimitCustomMph85", {PERSISTENT | BACKUP, INT, "85"}},
+    {"SpeedLimitCustomMph90", {PERSISTENT | BACKUP, INT, "90"}},
+    {"SpeedLimitCustomMph95", {PERSISTENT | BACKUP, INT, "95"}},
 
     // Rivian
     {"RivianResumeEnabled", {PERSISTENT | BACKUP, BOOL, "0"}},
