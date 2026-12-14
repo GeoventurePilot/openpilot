@@ -39,10 +39,27 @@ class TestCustomOffset:
     pct = effective_percentages(_table(KPH_LIMITS, {40: 44, 50: 56}), KPH_LIMITS)
     assert math.isclose(offset_for(45., pct, KPH_LIMITS), 5.)
 
-  def test_outside_table_uses_end_percentage(self):
-    pct = effective_percentages(_table(KPH_LIMITS, {20: 24, 150: 165}), KPH_LIMITS)
-    assert math.isclose(offset_for(10., pct, KPH_LIMITS), 2.)  # 20%
-    assert math.isclose(offset_for(160., pct, KPH_LIMITS), 160 * 0.2)  # the floor from 20 km/h carries up
+  def test_extrapolated_outside_table(self):
+    # 140 -> 154 (+10%) and 150 -> 168 (+12%): increments 14 and 18, so 4 more per 10 km/h beyond the table.
+    pct = effective_percentages(_table(KPH_LIMITS, {140: 154, 150: 168}), KPH_LIMITS)
+    assert math.isclose(offset_for(160., pct, KPH_LIMITS), 22.)
+    assert math.isclose(offset_for(200., pct, KPH_LIMITS), 38.)  # +19%
+    assert math.isclose(offset_for(250., pct, KPH_LIMITS), 250 * MAX_INCREASE)  # 58 would be +23%: capped at 20%
+    # below the table: 20 -> 24 (+4, 20%) raises 30 to 36 (+6), so the line gives +2 at 10 km/h
+    pct = effective_percentages(_table(KPH_LIMITS, {20: 24, 30: 34}), KPH_LIMITS)
+    assert math.isclose(offset_for(10., pct, KPH_LIMITS), 2.)
+    # never negative: 20 -> 20 and 30 -> 36 would extrapolate below zero at 10 km/h
+    pct = effective_percentages(_table(KPH_LIMITS, {30: 36}), KPH_LIMITS)
+    assert offset_for(10., pct, KPH_LIMITS) == 0.
+
+  def test_no_settings_beyond_table_adds_nothing(self):
+    pct = effective_percentages(_table(MPH_LIMITS, {}), MPH_LIMITS)
+    assert offset_for(100., pct, MPH_LIMITS) == 0. and offset_for(5., pct, MPH_LIMITS) == 0.
+
+  def test_flat_percentage_carries_beyond_table(self):
+    pct = effective_percentages(_table(MPH_LIMITS, {10: 11}), MPH_LIMITS)  # +10% everywhere via the floor
+    assert math.isclose(offset_for(100., pct, MPH_LIMITS), 10.)
+    assert math.isclose(offset_for(5., pct, MPH_LIMITS), 0.5)
 
   def test_mph_table(self):
     pct = effective_percentages(_table(MPH_LIMITS, {25: 28, 45: 49}), MPH_LIMITS)
@@ -51,7 +68,8 @@ class TestCustomOffset:
 
   def test_param_names_and_ranges(self):
     assert param_name(True, 60) == "SpeedLimitCustomKph60"
-    assert param_name(False, 85) == "SpeedLimitCustomMph85"
+    assert param_name(False, 95) == "SpeedLimitCustomMph95"
+    assert MPH_LIMITS[-1] == 95
     assert max_drive_at(50) == 60
     assert max_drive_at(25) == 30
 
