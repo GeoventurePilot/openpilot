@@ -11,6 +11,8 @@ behaves the same whichever order the values are set in, on the device or from Su
 A limit between two table entries uses the increment interpolated between them. Below the first or above the last
 entry, the increment is extrapolated along the line through the two end entries, kept between no increase and 20%.
 """
+import math
+
 import numpy as np
 
 KPH_LIMITS = tuple(range(20, 151, 10))
@@ -50,7 +52,7 @@ def lowest_drive_at(drive_at: list[float], limits: tuple[int, ...]) -> list[int]
   out = []
   floor = 0.
   for limit, v in zip(limits, drive_at, strict=True):
-    out.append(min(round(limit * (1. + floor)), max_drive_at(limit)))
+    out.append(min(math.floor(limit * (1. + floor) + 0.01), max_drive_at(limit)))  # rounded down, as the drive is
     floor = max(floor, min(max(v / limit - 1., 0.), MAX_INCREASE))
   return out
 
