@@ -13,8 +13,8 @@ from unittest import mock
 
 from opendbc.car import structs
 from opendbc.car.rivian.carcontroller import CarController
+from opendbc.car.rivian.tests.test_rivian import _long_cp
 from opendbc.car.rivian.standstill_hold import RELEASE_ACCEL, RELEASE_FRAMES, StandstillHold
-from opendbc.car.rivian.values import CAR
 
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 FIXTURE = os.path.join(os.path.dirname(__file__), "data", "rivian_standstill_chatter.json.gz")
@@ -105,13 +105,15 @@ class TestStandstillHold(unittest.TestCase):
 
 class TestCarControllerHold(unittest.TestCase):
   def test_controller_sends_the_hold(self):
-    CP = structs.CarParams(carFingerprint=CAR.RIVIAN_R1, openpilotLongitudinalControl=True, stopAccel=STOP_ACCEL)
+    CP = _long_cp()  # a real Rivian CarParams: the angle controller's vehicle model needs mass, wheelbase and so on
+    self.assertAlmostEqual(CP.stopAccel, STOP_ACCEL, places=5)
     controller = CarController({"pt": "rivian_primary_actuator"}, CP, structs.CarParamsSP())
     CS = SimpleNamespace(acm_lka_hba_cmd={"ACM_hbaSysState": 0, "ACM_hbaLamp": 0, "ACM_hbaOnOffState": 0, "ACM_slifOnOffState": 0},
                          sccm_wheel_touch={"SCCM_WheelTouch_Counter": 0, "SCCM_WheelTouch_HandsOn": 0,
                                            "SCCM_WheelTouch_CapacitiveValue": 0, "SCCM_WheelTouch_Calibration": 100,
                                            "SCCM_WheelTouch_ResistiveValue": 0},
-                         toi_fault=False, torque_tx_refused=False, acm_fault_supervisor_state=0, vdm_adas_status=[])
+                         toi_fault=False, torque_tx_refused=False, hands_on_level=1, eac_status=1, eac_error_code=0,
+                         acm_fault_supervisor_state=0, vdm_adas_status=[])
     sent = []
     for accel, state in [(-0.27, STOPPING), (0.15, PID), (0.15, PID)]:
       CS.out = structs.CarState(vEgo=0.0, standstill=True, cruiseState=structs.CarState.CruiseState(enabled=True))

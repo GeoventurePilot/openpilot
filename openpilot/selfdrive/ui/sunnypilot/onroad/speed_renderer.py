@@ -27,7 +27,7 @@ MATCH_TOL_HYSTERESIS_MS = 1.0 * CV.KPH_TO_MS  # leave GPS_MATCH 1 kph beyond the
 class SpeedSource(IntEnum):
   NONE = 0         # badge hidden (TrueVEgoUI off or speedo hidden)
   GPS_MATCH = 1    # green: displayed speed agrees with GPS
-  WHEEL_DIFF = 2   # grey: GPS healthy but displayed speed differs
+  WHEEL_DIFF = 2   # gray: GPS healthy but displayed speed differs
   WHEEL_NOGPS = 3  # outline: GPS unavailable / unreliable
 
 
@@ -103,7 +103,7 @@ class SpeedRenderer:
       else:
         # Hysteresis: enter GPS_MATCH within the (tunable) tolerance, leave it only once the
         # displayed speed diverges a further 1 kph, so a diff hovering at the threshold (e.g.
-        # from a 1 Hz GPS) doesn't chatter green<->grey.
+        # from a 1 Hz GPS) doesn't chatter green<->gray.
         tol_enter = ui_state.gps_badge_match_tol_kph * CV.KPH_TO_MS
         tol = (tol_enter + MATCH_TOL_HYSTERESIS_MS) if self.source == SpeedSource.GPS_MATCH else tol_enter
         raw = SpeedSource.GPS_MATCH if abs(disp_ms - gps_speed) <= tol else SpeedSource.WHEEL_DIFF
@@ -159,7 +159,7 @@ class SpeedRenderer:
     box_w = text_size.x + pad_h * 2
     box_h = text_size.y + pad_v * 2
     box_x = speed_pos.x + speed_text_size.x + 16
-    box_y = 180 - box_h / 2  # vertically centred on the speed number (centre y = 180)
+    box_y = 180 - box_h / 2  # vertically centered on the speed number (center y = 180)
     box = rl.Rectangle(box_x, box_y, box_w, box_h)
 
     if self.source == SpeedSource.GPS_MATCH:
