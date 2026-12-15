@@ -1,8 +1,8 @@
 # Rivian: Stalk Sets the Speed Shown on Screen
 
-**Applies to:** Rivian R1T / R1S. Rivian-only. Needs the xnor longitudinal harness (xnor.shop) and longitudinal control enabled. Matters on a comma 3 / 3X with **Speedometer: Always Display True Speed** turned on.
+**Applies to:** Rivian R1T / R1S. Rivian-only. Needs openpilot longitudinal control with the longitudinal or angle harness. Matters on a comma 3 / 3X with **Speedometer: Always Display True Speed** turned on.
 
-**Where it has landed:** the GeoventurePilot `dev` and `dev-a` branches. Not on AdventurePilot yet.
+**Where it has landed:** `dev` and `dev-a`, from the mid-December 2026 update. Not on `stg` / `stg-a` or `rel` / `rel-a` yet.
 
 ---
 
@@ -10,7 +10,7 @@
 
 Tapping the cruise stalk down sets cruise to your current speed. That "current speed" is now the number on the comma's speedometer, not the dash cluster's.
 
-The Rivian cluster reads a little high, as most cars do. With **Always Display True Speed** on, the comma shows the true speed instead, and before this change a stalk tap at an indicated 70 could set cruise to 72, with no way to tell which number had won. Now the set speed lands on exactly what you see.
+The Rivian cluster reads a little high, as most cars do. With **Always Display True Speed** on, the comma shows the true speed instead, and before this change the stalk still set the cluster's figure, so a tap at 70 on screen could set cruise to 72 and the car sped up after the tap. Now the set speed lands on exactly what you see.
 
 | Always Display True Speed | Live Learning Speed Correction | Speed the stalk uses |
 | :---- | :---- | :---- |

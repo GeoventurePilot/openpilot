@@ -4,7 +4,7 @@
 
 When the speedometer shows the true speed rather than the dash cluster's, a small badge beside the number tells you whether that speed is currently confirmed by GPS.
 
-**Where it has landed:** the GeoventurePilot `dev` and `dev-a` branches. Not on AdventurePilot yet.
+**Where it has landed:** `dev` and `dev-a`, from the mid-December 2026 update. Not on `stg` / `stg-a` or `rel` / `rel-a` yet.
 
 ---
 
@@ -13,17 +13,17 @@ When the speedometer shows the true speed rather than the dash cluster's, a smal
 | Badge | Meaning |
 | :---- | :---- |
 | Green **GPS** | GPS is healthy and agrees with the speed shown. |
-| Solid grey **WHEEL** | GPS is healthy but disagrees: the speed shown comes from the wheels and differs from GPS. This is what a tyre size or pressure change looks like, or [Live Learning Speed Correction](live-speed-correction.md) still settling. |
-| Grey outline **WHEEL** | No usable GPS to check against (poor sky view, no fix yet, or below about 10 km/h / 6 mph). The speed is wheel-derived and unverified. |
+| Solid gray **WHEEL** | GPS is healthy but disagrees: the speed shown comes from the wheels and differs from GPS. This is what a tire size or pressure change looks like, or [Live Learning Speed Correction](live-speed-correction.md) still settling. |
+| Gray outline **WHEEL** | No usable GPS to check against (poor sky view, no fix yet, or below about 10 km/h / 6 mph). The speed is wheel-derived and unverified. |
 | No badge | The speedometer is hidden, or it is showing the cluster speed, so there is nothing to confirm. |
 
-The badge is deliberately calm. It waits for a change to persist before switching, holds the last good GPS reading through brief accuracy dropouts, and needs the speed to drift a little further before giving up green than it needed to earn it. Expect more grey on hilly, wooded or built-up roads: GPS genuinely gets worse there.
+The badge is deliberately calm. It waits for a change to persist before switching, holds the last good GPS reading through brief accuracy dropouts, and needs the speed to drift a little further before giving up green than it needed to earn it. Expect more gray on hilly, wooded or built-up roads: GPS genuinely gets worse there.
 
 ---
 
 ## Turning it on
 
-In the device's **Visuals** menu (or the **Visuals** page in Sunnylink) the speedometer settings now gate each other:
+In the device's **Visuals** menu (or the **Visuals** page in Sunnylink) the speedometer settings now depend on each other:
 
 1. **Speedometer: Hide from Onroad Screen** must be off.
 2. **Speedometer: Always Display True Speed** must be on.
@@ -38,7 +38,7 @@ A **Speed Badge Tuning** button in Visuals (and a sub-page in Sunnylink) has fou
 | Setting | Default | Raise it to |
 | :---- | :---- | :---- |
 | GPS Accuracy Gate | 1.5 m/s (about 5.4 km/h / 3.4 mph) | trust GPS more readily, if green rarely appears |
-| GPS Match Tolerance | 1.0 km/h (about 0.6 mph) | call a wider gap a match, for fewer grey flips |
+| GPS Match Tolerance | 1.0 km/h (about 0.6 mph) | call a wider gap a match, for fewer gray flips |
 | Stability (Debounce) | 1.5 s | calm the badge on bendy roads, at the cost of slower reaction |
 | GPS Hold | 5.0 s | ride through longer GPS dropouts; 0 turns the hold off |
 

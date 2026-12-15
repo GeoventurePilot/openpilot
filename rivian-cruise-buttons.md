@@ -1,10 +1,10 @@
 # Rivian: Cruise Speed Buttons
 
-**Applies to:** Rivian R1T / R1S. Rivian-only. Needs the xnor longitudinal harness (xnor.shop) and longitudinal control enabled.
+**Applies to:** Rivian R1T / R1S. Rivian-only. Needs openpilot longitudinal control with the longitudinal or angle harness.
 
 Two changes to the steering-wheel speed buttons (right click = faster, left click = slower).
 
-**Where it has landed:** the GeoventurePilot `dev` and `dev-a` branches. Not on AdventurePilot yet.
+**Where it has landed:** `dev` and `dev-a`, from the mid-December 2026 update. Not on `stg` / `stg-a` or `rel` / `rel-a` yet.
 
 ---
 
@@ -12,7 +12,7 @@ Two changes to the steering-wheel speed buttons (right click = faster, left clic
 
 A quick tap now changes the set speed when you let go of the button, not when you press it.
 
-Before, a press immediately added one, and if you kept holding, the long press ran as well, so a hold quietly cost an extra unit: a long press up from 61 mph ended on 66 instead of 65. Now releasing decides it. A press that never became a long press is a single step of 1 mph (or 1 km/h); a press that did is only the long press. Holding still repeats the long press about every two thirds of a second.
+Before, every press added one the moment it went down. Holding the button for a long press therefore first showed a 1 mph (or 1 km/h) bump on screen, then jumped to the round number. The set speed still ended in the right place, but the stray bump looked like a mistake. Now releasing decides it: a press that never became a long press is a single step of 1 mph (or 1 km/h); a press that did is only the long press. Holding still repeats the long press about every two thirds of a second.
 
 There is no setting for this; it is how the buttons work now.
 
