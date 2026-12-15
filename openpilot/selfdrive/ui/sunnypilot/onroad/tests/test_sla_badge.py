@@ -1,5 +1,5 @@
-"""The "SLA" badge under the speed limit sign on the big UI (issue #23): shown while Speed Limit Assist is engaged,
-below the sign (or below the AHEAD box when that is showing), for both the km/h and mph signs.
+"""The "SLA" badge under the speed limit sign on the big UI (issue #23): shown whenever the speed limit mode is Assist,
+whatever Assist is doing, below the sign (or below the AHEAD box when that is showing), for both the km/h and mph signs.
 
 Built without a window: every raylib draw call is recorded instead of drawn.
 """
@@ -41,17 +41,14 @@ def render(monkeypatch):
   rec = Recorder(sl.rl)
   monkeypatch.setattr(sl, "rl", rec)
   monkeypatch.setattr(sl, "measure_text_cached", lambda font, text, size: SimpleNamespace(x=len(text) * size * 0.5, y=size))
-  monkeypatch.setattr(ui_state, "speed_limit_mode", Mode.assist)
-
-  def _render(state, *, metric=True, ahead=False, override=False):
+  def _render(state, *, metric=True, ahead=False, mode=Mode.assist):
+    monkeypatch.setattr(ui_state, "speed_limit_mode", mode)
     monkeypatch.setattr(ui_state, "is_metric", metric)
     r = sl.SpeedLimitRenderer.__new__(sl.SpeedLimitRenderer)
     r.font_bold = r.font_demi = r.font_norm = None
     r._pre_active_fade = SimpleNamespace(alpha=1.0)
-    r._sla_fade = SimpleNamespace(alpha=1.0)
     r._draw_pre_active_arrow = lambda rect: None  # needs textures; not under test
     r.speed_limit_assist_state = state
-    r.long_override = override
     r.speed_limit = r.speed_limit_last = r.speed_limit_final_last = 60.
     r.speed_limit_offset, r.speed = 0., 50.
     r.speed_limit_valid = r.speed_limit_last_valid = True
@@ -70,14 +67,16 @@ def _badge_y(rec):
   return ys[0] if ys else None
 
 
-@pytest.mark.parametrize("state", [AssistState.pending, AssistState.adapting, AssistState.active])
-def test_shown_while_engaged(render, state):
-  assert _badge_y(render(state)) is not None
+@pytest.mark.parametrize("state", list(AssistState.schema.enumerants.values()))
+def test_shown_in_assist_mode_whatever_the_state(render, state):
+  rec = render(state)
+  assert _badge_y(rec) is not None
+  assert (rec.colors[-1].r, rec.colors[-1].g, rec.colors[-1].b, rec.colors[-1].a) == (0, 255, 0, 255)  # solid, never blinks
 
 
-@pytest.mark.parametrize("state", [AssistState.disabled, AssistState.inactive, AssistState.preActive])
-def test_hidden_otherwise(render, state):
-  assert _badge_y(render(state)) is None
+@pytest.mark.parametrize("mode", [Mode.information, Mode.warning])
+def test_hidden_in_other_modes(render, mode):
+  assert _badge_y(render(AssistState.disabled, mode=mode)) is None
 
 
 @pytest.mark.parametrize("metric", [True, False])
@@ -97,11 +96,3 @@ def test_below_the_ahead_box(render):
   rec = render(AssistState.active, ahead=True)
   assert "AHEAD" in [t for t, _ in rec.texts]
   assert rec.rects[-1].y > without + sl.AHEAD_BOX_HEIGHT - 20
-
-
-def test_override_color(render):
-  # green normally; the override color, as on the SCC badges, while the accelerator overrides
-  green = render(AssistState.active).colors[-1]
-  assert (green.r, green.g, green.b) == (0, 255, 0)
-  over = render(AssistState.active, override=True).colors[-1]
-  assert (over.r, over.g, over.b) == (sl.COLORS.OVERRIDE.r, sl.COLORS.OVERRIDE.g, sl.COLORS.OVERRIDE.b)
