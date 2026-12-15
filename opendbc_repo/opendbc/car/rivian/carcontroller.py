@@ -256,7 +256,7 @@ class CarController(CarControllerBase, MadsCarController):
             elif self.engage_press_low_speed:
               self.engage_request_refused = 'lowSpeed'
       for msg in CS.vdm_adas_status:
-        can_sends.append(create_adas_status(self.packer, msg, interface_status, block_engage))
+        can_sends.append(create_adas_status(self.packer, msg, interface_status, block_engage, cancel_request=True))
     else:
       for msg in CS.vdm_adas_status:
         can_sends.append(create_adas_status(self.packer, msg, interface_status))
@@ -279,9 +279,22 @@ class CarController(CarControllerBase, MadsCarController):
     # angle mode rather than "safety limited us"; the angle-mode saturation warning is therefore
     # raised Rivian-side instead, from ext_controller.angle_saturated. Do not change this line to the
     # requested torque without moving the integrator freeze somewhere else first.
-    new_actuators.torque = apply_torque / steer_max
-    new_actuators.torqueOutputCan = apply_torque
-    new_actuators.steeringAngleDeg = self.erc.apply_angle_last
+    #
+    # What carOutput reports. Base trucks match dev exactly: the limited torque, kept through a
+    # TOI-blip frame (dev's CAN carries send_torque=0 there while carOutput holds apply_torque, and
+    # steer_limited_by_safety reads carOutput). Angle trucks report the wire value: in angle mode
+    # the torque channel is idle while the angle channel steers, and reporting the applied 0 is the
+    # whole of the integrator freeze (see the comment above).
+    reported_torque = self.erc.torque_cmd if self.angle_harness else self.erc.torque_limited
+    new_actuators.torque = reported_torque / steer_max
+    new_actuators.torqueOutputCan = reported_torque
+    if self.angle_harness:
+      # the angle channel's applied angle, for the angle-mode log. Angle hardware only: on a base
+      # harness erc.apply_angle_last tracks the MEASURED angle (the limiter returns steering_angle
+      # while the angle channel is inactive) and dev leaves this field at 0.0 - nothing reads it on
+      # a torque-type car (controlsd only reads it for SteerControlType.angle), so reporting it
+      # would be an ungated deviation from dev with no consumer.
+      new_actuators.steeringAngleDeg = self.erc.apply_angle_last
 
     self.frame += 1
     return new_actuators, can_sends

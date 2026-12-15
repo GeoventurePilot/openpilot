@@ -154,7 +154,7 @@ class LongitudinalPlannerSP:
     Only samples during unremarkable cruising: healthy GPS fix, well above the speed where GPS
     gets noisy, no meaningful acceleration, near enough straight, and openpilot doing the driving.
     The average is deliberately slow (alpha 0.005, so roughly 200 qualifying samples to converge)
-    because this is a property of the tyres, not of the drive.
+    because this is a property of the tires, not of the drive.
     """
     CS = sm['carState']
     if not sm.valid[self._gps_service]:

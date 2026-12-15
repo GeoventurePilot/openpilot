@@ -380,6 +380,13 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SPLiveSpeedCorrectionEnabled", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"SPCruiseSpeedOffset",          {PERSISTENT | BACKUP, INT,  "0"}},
 
+    // Custom Lead Sensitivity
+    {"CustomLeadSensitivity", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"CameraLeadConfidence", {PERSISTENT | BACKUP, INT, "50"}},
+    {"RadarLeadConfidence", {PERSISTENT | BACKUP, INT, "50"}},
+    {"SmoothLeadHandoffs", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"IgnoreStationaryRadarGhosts", {PERSISTENT | BACKUP, BOOL, "1"}},
+
     // Smart Cruise Control
     {"MapTargetVelocities", {CLEAR_ON_ONROAD_TRANSITION, STRING}},
     {"SmartCruiseControlMap", {PERSISTENT | BACKUP, BOOL, "0"}},
@@ -392,7 +399,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LateralJerkTorqueController", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"LiveTorqueParamsToggle", {PERSISTENT | BACKUP , BOOL}},
     {"LiveTorqueParamsRelaxedToggle", {PERSISTENT | BACKUP , BOOL}},
-    {"TorqueControlTune", {PERSISTENT | BACKUP, FLOAT, "0.0"}},
+    {"TorqueControlTune", {PERSISTENT | BACKUP, FLOAT}},
+    {"TorqueControlTuneMigrated", {PERSISTENT | BACKUP, STRING, "0.0"}},
     {"TorqueParamsOverrideEnabled", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"TorqueParamsOverrideFriction", {PERSISTENT | BACKUP, FLOAT, "0.1"}},
     {"TorqueParamsOverrideLatAccelFactor", {PERSISTENT | BACKUP, FLOAT, "2.5"}},

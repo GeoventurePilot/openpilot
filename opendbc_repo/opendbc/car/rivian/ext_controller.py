@@ -2,11 +2,11 @@ import math
 from collections import deque
 import numpy as np
 
-from opendbc.car import DT_CTRL
+from opendbc.car import DT_CTRL, rate_limit
 from opendbc.car.common.filter_simple import FirstOrderFilter
 from opendbc.car.lateral import (
   apply_driver_steer_torque_limits, common_fault_avoidance,
-  apply_steer_angle_limits_vm, get_max_angle_delta_vm, get_max_angle_vm,
+  get_max_angle_delta_vm, get_max_angle_vm,
 )
 from opendbc.car.rivian.torque_rt import TorqueRtLimiter
 from opendbc.car.rivian.values import CarControllerParams as CCP, RivianFlags
@@ -106,6 +106,37 @@ TORQUE_PREARM_STALL_FRAMES = 12   # consecutive no-new-peak frames that mark the
 TORQUE_PREARM_ABORT_LOCKOUT = 50  # frames to stay on angle after a stalled handoff before re-attempting
 
 
+def apply_steer_angle_limits_vm(apply_angle: float, apply_angle_last: float, v_ego_raw: float, steering_angle: float,
+                                lat_active: bool, limits, VM: VehicleModel) -> float:
+  """opendbc's apply_steer_angle_limits_vm with the lateral-accel clip BEFORE the rate limit (upstream clips after).
+
+  Rivian-local on purpose. The caller passes a look-ahead speed so the shrinking lateral-accel envelope is met by
+  the rate limiter ramping the angle down; clipping last (upstream's order, shared with Tesla and BYD) can instead
+  step the command by more than the panda's rate check allows when the envelope shrinks, and a refused 0x110
+  leaves a counter gap that faults the EPAS (EacErrorCode 7). This is the order the angle harness has been driven
+  on since the xnor port (c2c832419); kept here so lateral.py stays upstream's for every other car.
+  """
+  v_ego_raw = max(v_ego_raw, 1)
+
+  # *** max lateral accel limit ***
+  max_angle = get_max_angle_vm(v_ego_raw, VM, limits)
+  new_apply_angle = np.clip(apply_angle, -max_angle, max_angle)
+
+  # *** max lateral jerk limit ***
+  max_angle_delta = get_max_angle_delta_vm(v_ego_raw, VM, limits)
+
+  # prevent fault/low speed comfort
+  max_angle_delta = min(max_angle_delta, limits.ANGLE_LIMITS.MAX_ANGLE_RATE)
+  new_apply_angle = rate_limit(new_apply_angle, apply_angle_last, -max_angle_delta, max_angle_delta)
+
+  # angle is current angle when inactive
+  if not lat_active:
+    new_apply_angle = steering_angle
+
+  # prevent fault
+  return float(np.clip(new_apply_angle, -limits.ANGLE_LIMITS.STEER_ANGLE_MAX, limits.ANGLE_LIMITS.STEER_ANGLE_MAX))
+
+
 class _RateBudget:
   # sliding-window budget for the EPAS rate limit; history is CAN-quantized to 0.1 deg
   WINDOW_USER_FRAMES = 16
@@ -199,6 +230,7 @@ class ExternalController:
     # cooperative torque
     self.apply_torque_last = 0   # rate-limiter memory; frozen through a blip
     self.torque_cmd = 0          # what actually goes on the wire (0 during a blip)
+    self.torque_limited = 0      # this frame's limited torque, kept through a blip (dev's carOutput reports it)
     # decoupled from torque_active so a blip does not flip angle or feature mode
     self.toi_angle_limit_counter = 0
     self.toi_act_cmd = False     # sent into ACM_lkaActToi, low for 2 frames during a blip
@@ -448,7 +480,9 @@ class ExternalController:
     """True once the EPAS has not been taking the torque we request for long enough to release the request."""
     rack_active = getattr(CS, "toi_active", True)
     self.toi_seen_active = self.toi_seen_active or rack_active
-    if rack_active or not self.torque_active or getattr(CS, "eac_status", 0) == 2:
+    # the eac_status clause is angle-only: on a base truck the stock EPAS's EPAS_EacStatus is
+    # unvalidated (the 0x390 rx-check risk in PLAN.md), and dropout counting must match dev exactly
+    if rack_active or not self.torque_active or (self.angle_supported and getattr(CS, "eac_status", 0) == 2):
       self.toi_inactive_frames = 0
     elif self.toi_act_cmd:
       # counts only frames that followed a sent request; our own release frames hold the count
@@ -486,21 +520,12 @@ class ExternalController:
     return False
 
   def _update_torque(self, CS, actuators):
-    if not (self.torque_active or self.torque_prearm):
-      self.apply_torque_last = 0
-      self.torque_cmd = 0
-      self.toi_act_cmd = False
-      self.toi_angle_limit_counter = 0
-      self.rt_limiter.reset()
-      self.torque_refused = False
-      self.toi_fault_frames = 0
-      self.toi_clear_frames = 0
-      self.toi_clear_cooldown = 0
-      self.toi_seen_active = False
-      self.toi_inactive_frames = 0
-      self._count_down_toi_dropout_warn()
-      return
-
+    # dev's refusal bookkeeping runs every frame, lateral state or not (it sat at the top of dev's
+    # CarController.update): a refused frame restarts the refusal counter and zeroes the rate-limiter
+    # memory, every other frame ages the counter toward the ToiFlt/dropout release condition. Gating
+    # it on the torque channel being active diverged from dev on base trucks: a refusal followed by a
+    # lateral gap - exactly what a latched ToiFlt causes - left the counter young here and aged in
+    # dev, so the release fired later than dev's after re-engagement.
     if self.torque_refused:
       self.apply_torque_last = 0
       self.rt_limiter.refused()
@@ -508,6 +533,21 @@ class ExternalController:
       self.frames_since_refusal = 0
     else:
       self.frames_since_refusal = min(self.frames_since_refusal + 1, TOI_CLEAR_QUIET_FRAMES)
+
+    if not (self.torque_active or self.torque_prearm):
+      self.apply_torque_last = 0
+      self.torque_cmd = 0
+      self.torque_limited = 0
+      self.toi_act_cmd = False
+      self.toi_angle_limit_counter = 0
+      self.rt_limiter.reset()
+      self.toi_fault_frames = 0
+      self.toi_clear_frames = 0
+      self.toi_clear_cooldown = 0
+      self.toi_seen_active = False
+      self.toi_inactive_frames = 0
+      self._count_down_toi_dropout_warn()
+      return
 
     v_ego = CS.out.vEgoRaw
     steer_max = round(float(np.interp(v_ego, CCP.STEER_MAX_LOOKUP[0], CCP.STEER_MAX_LOOKUP[1])))
@@ -519,6 +559,9 @@ class ExternalController:
       cap = int(round(steer_max * HIGH_ANGLE_CAP_FRAC))
       apply_torque = max(-cap, min(cap, apply_torque))
     apply_torque = self.rt_limiter.limit(apply_torque)
+    # dev reports this limited value in carOutput even on blip frames (the wire carries 0);
+    # base trucks must match dev, so it survives the blip here
+    self.torque_limited = apply_torque
 
     # blip the TOI request when held at high angle so the EPAS does not latch ToiFlt.
     # apply_torque_last is FROZEN through the blip so torque resumes at the pre-blip value
