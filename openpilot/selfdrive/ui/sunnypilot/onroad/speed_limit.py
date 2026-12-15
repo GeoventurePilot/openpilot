@@ -11,7 +11,7 @@ import raylib_nb as rl
 
 from openpilot.cereal import custom
 from openpilot.common.constants import CV
-from openpilot.selfdrive.ui.onroad.hud_renderer import COLORS, UI_CONFIG
+from openpilot.selfdrive.ui.onroad.hud_renderer import UI_CONFIG
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode as SpeedLimitMode
 from openpilot.common.hardware import HARDWARE
@@ -28,7 +28,7 @@ SET_SPEED_NA = 255
 KM_TO_MILE = 0.621371
 AHEAD_BOX_HEIGHT = 160
 
-# "SLA" badge under the sign while Speed Limit Assist is engaged (not while it waits for the driver to confirm)
+# "SLA" badge under the sign whenever the speed limit mode is Assist
 SLA_BADGE_TEXT = "SLA"
 SLA_BADGE_FONT_SIZE = 36  # matches the SCC badges
 SLA_BADGE_PADDING_V = 5
@@ -36,7 +36,6 @@ SLA_BADGE_WIDTH = 160
 SLA_BADGE_GAP = 16
 
 AssistState = custom.LongitudinalPlanSP.SpeedLimit.AssistState
-SLA_BADGE_STATES = (AssistState.pending, AssistState.adapting, AssistState.active)
 SpeedLimitSource = custom.LongitudinalPlanSP.SpeedLimit.Source
 
 
@@ -112,8 +111,6 @@ class SpeedLimitRenderer(Widget, SpeedLimitAlertRenderer):
     self.speed_limit_final_last = 0.0
     self.speed_limit_source = SpeedLimitSource.none
     self.speed_limit_assist_state = AssistState.disabled
-    self.long_override = False
-    self._sla_fade = AlertFadeAnimator(gui_app.target_fps)
 
     self.speed_limit_ahead = 0.0
     self.speed_limit_ahead_dist = 0.0
@@ -156,10 +153,6 @@ class SpeedLimitRenderer(Widget, SpeedLimitAlertRenderer):
       self.speed_limit_final_last = resolver.speedLimitFinalLast * self.speed_conv
       self.speed_limit_source = resolver.source
       self.speed_limit_assist_state = assist.state
-
-    if sm.updated["carControl"]:
-      self.long_override = sm["carControl"].cruiseControl.override
-    self._sla_fade.update(self.speed_limit_assist_state == AssistState.adapting)
 
     if sm.updated["liveMapDataSP"]:
       lmd = sm["liveMapDataSP"]
@@ -222,19 +215,15 @@ class SpeedLimitRenderer(Widget, SpeedLimitAlertRenderer):
     return sign_rect.y + sign_rect.height
 
   def _draw_sla_badge(self, center_x: float, top: float) -> None:
-    """"SLA" under the sign while Speed Limit Assist is engaged (issue #23), styled like the SCC badges: green, or the
-    override color while the accelerator is pressed, and blinking while Assist is slowing to a new limit."""
-    if self.speed_limit_assist_state not in SLA_BADGE_STATES:
-      return
-    alpha = self._sla_fade.alpha if self.speed_limit_assist_state == AssistState.adapting else 1.0
-    if alpha <= 0.01:
+    """"SLA" under the sign when the speed limit mode is Assist (issue #23), in the green of the SCC badges. It shows the
+    mode only: whether Assist is lowering the speed right now is shown by the ADJUSTED box under MAX."""
+    if ui_state.speed_limit_mode != SpeedLimitMode.assist:
       return
     sz = measure_text_cached(self.font_bold, SLA_BADGE_TEXT, SLA_BADGE_FONT_SIZE)
     box = rl.Rectangle(center_x - SLA_BADGE_WIDTH / 2, top, SLA_BADGE_WIDTH, sz.y + SLA_BADGE_PADDING_V * 2)
-    color = COLORS.OVERRIDE if self.long_override else rl.Color(0, 255, 0, 255)
-    rl.draw_rectangle_rounded(box, 0.2, 10, rl.Color(color.r, color.g, color.b, int(alpha * 255)))
+    rl.draw_rectangle_rounded(box, 0.2, 10, rl.Color(0, 255, 0, 255))
     rl.draw_text_ex(self.font_bold, SLA_BADGE_TEXT, rl.Vector2(box.x + (box.width - sz.x) / 2, box.y + SLA_BADGE_PADDING_V),
-                    SLA_BADGE_FONT_SIZE, 0, rl.Color(0, 0, 0, int(alpha * 255)))
+                    SLA_BADGE_FONT_SIZE, 0, rl.Color(0, 0, 0, 255))
 
   def _draw_sign_main(self, rect, alpha=1.0):
     speed_limit_warning_enabled = ui_state.speed_limit_mode is not None and ui_state.speed_limit_mode >= SpeedLimitMode.warning
