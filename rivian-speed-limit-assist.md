@@ -2,7 +2,7 @@
 
 **Applies to:** Rivian R1T / R1S with openpilot longitudinal control (the longitudinal or angle harness, or, on a Gen 1 truck, alpha longitudinal on the comma harness). With the truck's own cruise control (stock longitudinal), Assist stays unavailable.
 
-**Where it has landed:** GeoventurePilot `dev` and `dev-a`. It has been road tested on an R1S and is in a pull request into AdventurePilot, where it still has to pass the bench and an owner drive. Not on AdventurePilot `dev` / `dev-a`, `stg` / `stg-a` or `rel` / `rel-a` yet. Discussion and road-test reports: [AdventurePilot issue #23](https://github.com/AdventurePilotDev/AdventurePilot/issues/23).
+**Where it has landed:** GeoventurePilot `dev` and `dev-a`. It has been road tested on an R1S and is in a pull request into AdventurePilot, where it has passed the bench tests and now waits for an owner drive. Not on AdventurePilot `dev` / `dev-a`, `stg` / `stg-a` or `rel` / `rel-a` yet. Discussion and road-test reports: [AdventurePilot issue #23](https://github.com/AdventurePilotDev/AdventurePilot/issues/23).
 
 **Menu location:** Settings > Cruise > Speed Limit > Speed Limit (on the comma 3X); Cruise > Speed Limits > Speed Limit Assist Mode (Sunnylink, the only way on a comma 4).
 
