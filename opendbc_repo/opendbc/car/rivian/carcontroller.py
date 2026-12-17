@@ -6,13 +6,14 @@ from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.rivian.angle_toggle import AngleSteerToggle
 from opendbc.car.rivian.ext_controller import ExternalController, get_safety_CP  # noqa: F401
 from opendbc.car.rivian.riviancan import create_angle_steering, create_lka_steering, create_longitudinal, create_wheel_touch, create_adas_status, create_acm_status
+from opendbc.car.rivian import steer_tune
 from opendbc.car.rivian.standstill_hold import StandstillHold
 from opendbc.car.rivian.values import CarControllerParams, RivianFlags
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 
 from opendbc.sunnypilot.car.rivian.mads import MadsCarController
-from opendbc.sunnypilot.car.rivian.values import ANGLE_MIN_SPEED_PARAM, ANGLE_MIN_SPEED_UNIT_PARAM, angle_min_speed_ms, \
-  migrate_angle_min_speed
+from opendbc.sunnypilot.car.rivian.values import ANGLE_MIN_SPEED_PARAM, ANGLE_MIN_SPEED_UNIT_PARAM, RivianSafetyFlagsSP, \
+  angle_min_speed_ms, migrate_angle_min_speed
 
 GearShifter = structs.CarState.GearShifter
 
@@ -53,7 +54,6 @@ class CarController(CarControllerBase, MadsCarController):
     self.engage_press_low_speed = False
     self.cancel_frames = 0
     self.standstill_hold = StandstillHold(CP.stopAccel)  # keeps the brake on at a stop until a real move-off
-    self.erc = ExternalController(CP)
     self.angle_harness = bool(CP.flags & RivianFlags.ANGLE_HARNESS)
 
     # lazy openpilot import: opendbc must stay importable standalone (safety test suite). Used to
@@ -63,6 +63,14 @@ class CarController(CarControllerBase, MadsCarController):
       self._params = Params()
     except Exception:
       self._params = None
+
+    # steering tune (Advanced Controls), torque control only: the settings' torque cap and rates only when card set
+    # the panda's extended limits for this drive (sunnypilot interfaces), otherwise stock (steer_tune.py)
+    tune = steer_tune.STOCK
+    if not self.angle_harness and self._params is not None:
+      extended = bool(CP_SP.safetyParam & RivianSafetyFlagsSP.EXTENDED_TORQUE)
+      tune = steer_tune.for_controller(extended, lambda k: self._params.get(k, return_default=True))
+    self.erc = ExternalController(CP, tune)
 
     # angle-steering hold-to-confirm toggle (angle hardware only)
     self._angle_toggle = AngleSteerToggle()
@@ -101,8 +109,7 @@ class CarController(CarControllerBase, MadsCarController):
     actuators = CC.actuators
     can_sends = []
 
-    steer_max = round(float(np.interp(CS.out.vEgoRaw, CarControllerParams.STEER_MAX_LOOKUP[0],
-                                      CarControllerParams.STEER_MAX_LOOKUP[1])))
+    steer_max = round(float(np.interp(CS.out.vEgoRaw, *self.erc.torque_limits.STEER_MAX_LOOKUP)))
 
     # Rivian angle-steering hold-to-confirm toggle (angle hardware only). The state machine reads the
     # capacitive-touch hands-on signal + current channel from the ExternalController (prior frame), sets
