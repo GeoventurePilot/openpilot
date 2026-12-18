@@ -2,7 +2,7 @@
 
 **Applies to:** Rivian R1T / R1S with openpilot longitudinal control (the longitudinal or angle harness, or, on a Gen 1 truck, alpha longitudinal on the comma harness). With the truck's own cruise control (stock longitudinal), Assist stays unavailable.
 
-**Where it has landed:** GeoventurePilot `dev` and `dev-a`. It has been road tested on an R1S and is in a pull request into AdventurePilot, where it has passed the bench tests and now waits for an owner drive. Not on AdventurePilot `dev` / `dev-a`, `stg` / `stg-a` or `rel` / `rel-a` yet. Discussion and road-test reports: [AdventurePilot issue #23](https://github.com/AdventurePilotDev/AdventurePilot/issues/23).
+**Where it has landed:** GeoventurePilot `dev` (`dev-a` has been retired) and AdventurePilot `dev` / `dev-a`. The comma-harness changes described below (the 5 km hold, the limit setting the cruising speed, and Maximum Cruise Speed) are on GeoventurePilot `dev`. They are in pull requests into AdventurePilot `dev` / `dev-a` that are waiting for bench tests and an owner drive. Not on `stg` / `stg-a` or `rel` / `rel-a` yet. Discussion and road-test reports: [AdventurePilot issue #23](https://github.com/AdventurePilotDev/AdventurePilot/issues/23).
 
 **Menu location:** Settings > Cruise > Speed Limit > Speed Limit (on the comma 3X); Cruise > Speed Limits > Speed Limit Assist Mode (Sunnylink, the only way on a comma 4).
 
@@ -12,15 +12,16 @@
 
 With **Speed Limit = Assist**, the truck is held at or below the speed limit plus your offset, and it slows down *before* a lower speed limit so that it reaches the new limit at the sign.
 
-- **Assist never sets your cruise speed.** You choose your set speed as usual: buttons, stalk, Cruise Button Offset, Resume. Assist only caps the speed below it. It never takes you above your set speed.
+- **With the longitudinal kit, Assist never sets your cruise speed.** You choose your set speed as usual: buttons, stalk, Cruise Button Offset, Resume. Assist only caps the speed below it. It never takes you above your set speed.
+- **On the comma harness (no longitudinal kit), the limit sets the cruising speed.** With a limit, the truck cruises at the limit plus offset, up or down as the limit changes, even above the speed you set with the stalk (never above 90 mph, or your Maximum Cruise Speed if you set one). With no limit it falls back to the stalk speed: engaging sets your current speed, a stalk-down tap raises it to your current speed (it never lowers it), and Resume restores the last one. You don't need to tap the stalk when the limit changes; a tap steps Assist aside (see below) and the truck holds the tapped speed until the next new limit. Before this, the comma harness had a fixed 90 mph set speed, so with no limit the truck headed for 90. With Assist off, the stalk speed always applies.
 - **Lower limits apply automatically**, with one "Auto adjusting to speed limit" alert each time Assist starts heading for a new limit below your set speed.
 - **Slowing for a lower limit starts early** and gently, so the new limit plus offset is reached at the change point. It allows about a second for GPS delay and the truck's response, plus a small margin for error in where the map puts the change. In road tests the truck reached the new speed roughly 35 to 60 m before the map's change point. The trade-off is that you can cross a sign a few km/h or mph over when the map puts the change late.
-- **Higher limits** apply once the map shows you have passed the change point, and never above your set speed.
+- **Higher limits** apply once the map shows you have passed the change point. With the kit they never take you above your set speed.
 - **Stepping Assist aside:** change your set speed in any way (+/-, stalk, Resume) and Assist stops capping until the **next new limit**, then comes back by itself. Use this when the map is wrong. Pressing the accelerator overrides it as usual.
 - **What counts as a new limit:** a new reading from the camera, a new map limit, or the start of a slow-down for a lower limit ahead. A source dropping out does not count: the camera's held reading expiring, or the map limit vanishing and coming back at the same value.
-- **ADJUSTED box (comma 3X):** while Assist is holding you below your set speed, a box under MAX shows the speed it is holding you to. MAX always shows your own set speed.
+- **ADJUSTED box (comma 3X):** while Assist is holding you below your set speed, a box under MAX shows the speed it is holding you to. On the comma harness it also shows when the limit takes you above the stalk speed. MAX always shows your own set speed.
 - **SLA badge (comma 3X):** a green "SLA" badge under the speed limit sign (or under the AHEAD box, when that shows) whenever Speed Limit is set to Assist. It shows the mode only; the ADJUSTED box shows when Assist is actually lowering the speed.
-- **No limit at all:** Assist keeps the last limit for 10 seconds, then lets go and your own set speed applies.
+- **No limit at all:** Assist keeps the last limit for 5 km (about 3 miles) of driving, which covers gaps in the map and between signs on a highway, then lets go and your own set speed applies.
 
 ### Where the limits come from
 
@@ -52,6 +53,7 @@ This differs from upstream sunnypilot, where Assist on cars like the Rivian asks
 | Speed Limit Source | Speed Limit > Source | Map, camera ("Car") or a combination, see above. Slowing early for a limit ahead needs map data in the source. |
 | Speed Limit Offset | Speed Limit > Offset | None, Fixed (km/h or mph), % or **Custom** (see below). Assist aims for limit plus offset, also at the sign. Use None to cross signs at the posted limit. The limit plus offset is rounded down to a whole km/h or mph (35 mph + 10% drives at 38). |
 | Custom offsets | Speed Limit > Offset = Custom > Customize Offsets (3X); Cruise > Speed Limits > Custom Speed Limit Offsets (Sunnylink) | The speed to drive at for each limit. |
+| Rivian: Maximum Cruise Speed | Cruise (3X); Vehicle > Rivian (Sunnylink) | Comma harness only, off by default. A top speed from 20 to 85 mph: Assist still raises the speed to the limit plus offset and slows for lower limits, but never above it, and the stalk can't set a speed above it (engaging faster brings the truck down to it). Useful when towing. Takes effect on the next drive. |
 | Offline OSM maps | Settings > OSM | Map speed limits need the maps downloaded for your area. |
 
 New settings appear after a reboot on the new build.
