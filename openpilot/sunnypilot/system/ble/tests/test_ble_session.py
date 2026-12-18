@@ -419,6 +419,39 @@ class TestRpcOverSession(OpenpilotTestCase):
     refused = phone.rpc("params.set", 0.0, {"values": {"CarParamsSP": "y", "IsMetric": "yes"}})
     assert refused["error"]["code"] == -32001 and "CarParamsSP" not in h.params.data
 
+  def test_params_set_parked_only_refused_while_driving(self, mocker):
+    h, phone = self.session(mocker)
+    mocker.patch("openpilot.sunnypilot.system.ble.rpc.OFFROAD_ONLY_PARAMS", frozenset({"Mads"}))
+    h.params.known.update({"Mads", "SpeedLimitOffset"})
+    h.params.data["IsOffroad"] = False
+    refused = phone.rpc("params.set", 0.0, {"values": {"SpeedLimitOffset": "5", "Mads": True}})
+    assert refused["error"]["code"] == -32001 and "parked" in refused["error"]["message"]
+    assert "SpeedLimitOffset" not in h.params.data and "Mads" not in h.params.data
+    # a setting that is not parked-only still changes while driving
+    assert phone.rpc("params.set", 0.0, {"values": {"SpeedLimitOffset": "5"}})["result"] == {"ok": ["SpeedLimitOffset"]}
+
+  def test_params_set_parked_only_allowed_while_parked(self, mocker):
+    h, phone = self.session(mocker)
+    mocker.patch("openpilot.sunnypilot.system.ble.rpc.OFFROAD_ONLY_PARAMS", frozenset({"Mads"}))
+    h.params.known.add("Mads")
+    h.params.data["IsOffroad"] = True
+    assert phone.rpc("params.set", 0.0, {"values": {"Mads": True}})["result"] == {"ok": ["Mads"]}
+    assert h.params.data["Mads"] is True
+
+  def test_params_set_bumps_params_version(self, mocker):
+    h, phone = self.session(mocker)
+    phone.rpc("params.set", 0.0, {"values": {"CarParamsSP": "x"}})
+    assert h.params.data["ParamsVersion"] == 1
+    phone.rpc("params.set", 0.0, {"values": {"CarParamsSP": "y"}})
+    assert h.params.data["ParamsVersion"] == 2
+    phone.rpc("params.set", 0.0, {"values": {"CarParamsSP": "z", "BluetoothAllowed": False}})  # refused
+    assert h.params.data["ParamsVersion"] == 2
+
+  def test_parked_only_list_comes_from_the_schema(self):
+    from openpilot.sunnypilot.system.ble import rpc
+    for key in ("Mads", "RivianResumeEnabled"):
+      assert key in rpc.OFFROAD_ONLY_PARAMS, key
+
   def test_non_object_bodies(self, mocker):
     h, phone = self.session(mocker)
     body = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "params.get", "params": ["DongleId"]}).encode()

@@ -10,9 +10,11 @@ import json
 
 from openpilot.common.hardware import HARDWARE
 from openpilot.common.params import ParamKeyType
+from openpilot.common.swaglog import cloudlog
 from openpilot.common.version import get_version
 from openpilot.sunnypilot.sunnylink.athena.params_guard import BLOCKED_PARAMS, is_local_param
 from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL, DEFAULT_MODEL
+from openpilot.sunnypilot.sunnylink.offroad_only import load_offroad_only_params
 from openpilot.sunnypilot.sunnylink.capabilities import CAPABILITY_LABELS, CAR_CAPABILITY_FIELDS, generate_capabilities
 from openpilot.sunnypilot.sunnylink.tools.generate_settings_schema import generate_schema
 from openpilot.sunnypilot.system.ble.telemetry import AVAILABLE_TOPICS
@@ -25,6 +27,13 @@ INVALID_REQUEST = -32600
 REFUSED = -32001
 MAX_PARAM_KEYS = 32
 HOTSPOT_WAIT = 30.0  # seconds for the hotspot to come up after hotspot.start
+
+# Settings the schema marks parked-only: refused over Bluetooth while driving, as sunnylinkd refuses them
+try:
+  OFFROAD_ONLY_PARAMS: frozenset[str] = load_offroad_only_params()
+except Exception:
+  cloudlog.exception("ble rpc: failed to load settings_ui.json for parked-only enforcement")
+  OFFROAD_ONLY_PARAMS = frozenset()
 
 
 class RpcError(Exception):
@@ -229,6 +238,11 @@ class Rpc:
       raise _refused("values must be an object")
     self._check_keys(list(values))
     self._check_known(list(values))
+    # the device publishes IsOffroad; there is no IsOnroad key
+    if not self._params.get_bool("IsOffroad"):
+      parked_only = sorted(key for key in values if key in OFFROAD_ONLY_PARAMS)
+      if parked_only:
+        raise _refused(f"{parked_only[0]} can only be changed while parked")
     for key, value in values.items():
       try:
         self._params.python2cpp(type(value), self._params.get_type(key), value, key)
@@ -236,6 +250,8 @@ class Rpc:
         raise _refused(f"bad value for {key}") from e
     for key, value in values.items():
       self._params.put(key, value, block=True)
+    if values:  # the Sunnylink page watches this counter to notice changes, as after a sunnylinkd write
+      self._params.put("ParamsVersion", (self._params.get("ParamsVersion") or 0) + 1, block=True)
     return {"ok": list(values)}
 
   def _params_metadata(self) -> dict:
