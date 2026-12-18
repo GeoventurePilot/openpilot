@@ -53,7 +53,7 @@ This differs from upstream sunnypilot, where Assist on cars like the Rivian asks
 | Speed Limit Source | Speed Limit > Source | Map, camera ("Car") or a combination, see above. Slowing early for a limit ahead needs map data in the source. |
 | Speed Limit Offset | Speed Limit > Offset | None, Fixed (km/h or mph), % or **Custom** (see below). Assist aims for limit plus offset, also at the sign. Use None to cross signs at the posted limit. The limit plus offset is rounded down to a whole km/h or mph (35 mph + 10% drives at 38). |
 | Custom offsets | Speed Limit > Offset = Custom > Customize Offsets (3X); Cruise > Speed Limits > Custom Speed Limit Offsets (Sunnylink) | The speed to drive at for each limit. |
-| Rivian: Maximum Cruise Speed | Cruise (3X); Vehicle > Rivian (Sunnylink) | Comma harness only, off by default. A top speed from 20 to 85 mph: Assist still raises the speed to the limit plus offset and slows for lower limits, but never above it, and the stalk can't set a speed above it (engaging faster brings the truck down to it). Useful when towing. Takes effect on the next drive. |
+| Rivian: Maximum Cruise Speed | Cruise (3X); Vehicle > Rivian (Sunnylink) | Comma harness only, off by default. A top speed in km/h or mph, whichever the device shows (20 to 85 mph / 32 to 137 km/h; check it after switching units): Assist still raises the speed to the limit plus offset and slows for lower limits, but never above it, and the stalk can't set a speed above it (engaging faster brings the truck down to it). Useful when towing. Takes effect on the next drive. |
 | Offline OSM maps | Settings > OSM | Map speed limits need the maps downloaded for your area. |
 
 New settings appear after a reboot on the new build.
