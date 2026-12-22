@@ -1,8 +1,8 @@
 # Rivian Angle / Torque Steering - Driver Guide
 
-**Applies to:** Rivian R1T / R1S **with the angle-steering harness fitted**. On other vehicles, and on Rivians without the harness, none of these controls appear and the car steers with torque steering.
+**Applies to:** Rivian R1T / R1S **with the angle-steering harness fitted**: the xnor Extreme harness (xnor.shop), made for Gen 1 trucks. This guide calls it the angle harness. On other vehicles, and on Rivians without the harness, none of these controls appear and the car steers with torque steering.
 
-**Where it has landed:** first shipped on the `stg-a` line in `v2026.08.11-59`. From the mid-December 2026 update, `dev` and `dev-a` carry **the same code** and both support the angle harness: see "One branch for every harness" below. Not yet on `stg`, `rel` or `rel-a`.
+**Where it has landed:** first shipped on the `stg-a` line in `v2026.08.11-59`. From the mid-December 2026 update, `dev` and `dev-a` carry **the same code** and both support the angle harness: see "One branch for every harness" below. It is also on the `stg-a` and `rel-a` lines. It is not on `stg` or `rel`: those lines drive with torque steering only.
 
 ### New in the mid-December 2026 update (dev and dev-a)
 
@@ -10,12 +10,13 @@
 - **A new wheel icon on the comma 3 / 3X,** drawn like the comma 4's: it turns with the steering wheel, glows green (angle) or blue (torque) while engaged, fades to white when you take over, and dims when disengaged.
 - **A more patient hand-back** from torque to angle steering when you let go of the wheel.
 - **The car steers with what it has learned about itself** (its steer ratio and stiffness), and responds a little sooner into a corner.
-- **A calm wheel at crawling speed:** stopping behind a car no longer leaves the wheel turned, and pulling away no longer swings it side to side.
+- **A calm wheel at crawling speed:** stopping behind a car no longer leaves the wheel turned, and pulling away no longer swings it side to side. Smoother from 17 December 2026: no wheel held off center through a stop, and a gradual hand-back when pulling away.
 
----- | :---- | :---- | :---- |
+| Line | Source branch | Commits | First shipped in |
+| :---- | :---- | :---- | :---- |
 | `stg-a` (angle harness) | `stg-a-src` | `17d87aea3`, `77a21378a`, `a29373622`, `aeca4d34a` | `v2026.08.11-59` |
 
-Also on `dev-a`, the angle-harness development trunk. Angle steering needs the angle harness, so it is not on `stg`, `dev`, `rel` or `ap-dev`.
+These are the builds it **first** shipped in. In October 2026 the `stg-a` line of that time became today's `rel-a`, and the `dev-a` of that time became today's `stg-a`, so both carry it. It is on `dev` and `dev-a` (the same code since mid-December 2026). It is not on `stg` or `rel`.
 
 ---
 
@@ -153,7 +154,7 @@ Each switch asks you to **hold the wheel** to confirm, so the change only happen
 
 ## 4. comma 4
 
-The **settings switch** ("Rivian: Enable angle steering") and the **"Always-Torque Below Speed"** option (section 2) both work on comma 4 exactly as described above.
+The **settings switch** ("Rivian: Enable angle steering") and the **"Always-Torque Below Speed"** option (section 2) both work on comma 4 as described above, but they are not in the comma 4's own menus: set them in Sunnylink.
 
 The **on-screen wheel-tap toggle also works on comma 4**: tap the steering-wheel icon (bottom-left of the on-road screen) to run the same hold-to-confirm deactivate/reactivate flow described in section 3, with the same messages. The wheel icon tints blue in torque steering, same as on comma 3/3X.
 
@@ -177,7 +178,12 @@ Also from the mid-December 2026 update, on angle steering:
 
 - **The car steers using what it has learned about itself.** openpilot learns the truck's steer ratio and stiffness while you drive. Angle steering now uses those learned figures to work out the wheel angle, instead of fixed factory figures. Every safety limit still uses the fixed figures, so the limits have not changed.
 - **A little sooner into a corner.** The starting estimate of the steering delay is now 0.1 s. The car keeps learning the real delay as you drive, so this is mostly a better first guess.
-- **A calm wheel at crawling speed.** Below about 7 mph (11 km/h), while the model's planned path is straight, the car holds the steering where it was instead of following the model's small left-right wobble. Before this, stopping behind a car could leave the wheel turned 30 degrees or more, and pulling away could swing it side to side. A real turn from a stop still steers normally, because the planned path then bends.
+- **A calm wheel at crawling speed.** Below about 7 mph (11 km/h), while the model's planned path is straight, the car no longer follows the model's small left-right wobble. Before this, stopping behind a car could leave the wheel turned 30 degrees or more, and pulling away could swing it side to side. A real turn from a stop still steers normally, because the planned path then bends.
+  From 17 December 2026 this works more smoothly:
+  - **Slowing down through 7 mph,** the wheel settles on where it had been pointing over the last second or so, not on one moment of a wobble. (Before, it could lock about 5 degrees off center for a whole stop.)
+  - **While creeping,** it slowly follows the planned path itself, which is much steadier than the model's steering request.
+  - **At a standstill,** the wheel stays still.
+  - **Pulling away,** it hands back to the model gradually over about 2 seconds (half a second when turning from a stop), instead of in one step. (Before, the wheel could swing about 30 degrees in under a second at 7 to 10 mph.)
 
 ---
 
@@ -189,7 +195,7 @@ From the mid-December 2026 update, `dev` and `dev-a` carry identical code. You c
 | :---- | :---- |
 | comma harness only | Torque steering, exactly as `dev` did before. Stock cruise, unless you turn on openpilot longitudinal (see the update notice). |
 | Longitudinal harness | Torque steering and openpilot longitudinal, as before. |
-| Angle harness | Angle and torque steering with everything in this guide. |
+| Angle harness (xnor Extreme) | Angle and torque steering with everything in this guide, and openpilot longitudinal: the Extreme harness includes everything the longitudinal harness does. |
 
 Before, `dev-a` would only drive with the angle harness, and on any other truck it fell back to dashcam mode.
 
