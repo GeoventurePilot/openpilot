@@ -149,3 +149,12 @@ def test_longitudinal_plan_explicitly_empty():
     assert message.allowThrottle is False
     assert opview_slim.slim('longitudinalPlan', message) == {}
     assert json.dumps(opview_slim.slim('longitudinalPlan', message)) == '{}'
+
+
+def test_the_angle_sent_to_the_truck_is_kept():
+  def build(co):
+    co.actuatorsOutput.steeringAngleDeg = 4.5
+    co.actuatorsOutput.gas = 0.2  # not read by opview
+  out = opview_slim.slim("carOutput", _reader("carOutput", build))
+  assert out["actuatorsOutput"]["steeringAngleDeg"] == 4.5
+  assert "gas" not in out["actuatorsOutput"]
