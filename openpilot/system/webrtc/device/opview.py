@@ -12,6 +12,8 @@ from opendbc.car.structs import car
 from openpilot.cereal import messaging
 from openpilot.common.params import Params, UnknownKeyName
 from openpilot.common.swaglog import cloudlog
+from openpilot.sunnypilot.jetlink_adapter import link_on
+from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL, DEFAULT_MODEL
 from openpilot.system.webrtc import opview_slim
 from openpilot.system.webrtc.device.messaging import CerealOutgoingMessageProxy
 
@@ -28,6 +30,8 @@ OPVIEW_FAILURE_LOG_INTERVAL_S = 1.
 # anything into openpilot, because incoming_services drops every incoming service while opview is on. The opview
 # app sends no Origin and is unaffected. Add a site here only when a web client really needs it.
 CORS_ORIGINS = ("https://inertiaimpact.github.io",)
+
+STOCK_RUNNER = 2  # ModelRunnerTypeCache: custom.ModelManagerSP.Runner.stock
 
 
 def cors_origin_allowed(origin: str | None) -> bool:
@@ -59,6 +63,8 @@ def opview_model(m) -> dict[str, Any]:
   return {
     "position": _xyz(m.position),
     "laneLines": [_xyz(line) for line in m.laneLines],
+    # the big model (on a chestnut, or on a phone or Jetson over Jetlink) made this message, not the comma's own
+    "big": m.big,
     "laneLineProbs": [round(p, 3) for p in m.laneLineProbs],
     "laneLineStds": [round(sd, 3) for sd in m.laneLineStds],
     "roadEdges": [_xyz(edge) for edge in m.roadEdges],
@@ -149,13 +155,34 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
     except (UnknownKeyName, TypeError, ValueError):
       return None
 
+  def _picked_model(self, key: str) -> str | None:
+    """the driving model picked in the settings; None for the default, which is all the stock model runner can run"""
+    if self._param_int("ModelRunnerTypeCache") == STOCK_RUNNER:
+      return None
+    try:
+      bundle = self.params.get(key)
+    except UnknownKeyName:
+      return None
+    return (bundle.get("displayName") or None) if isinstance(bundle, dict) else None
+
+  def _model_names(self) -> tuple[str, str | None]:
+    """(the comma's own model, the big model); modelV2.big says which of them is driving"""
+    small = self._picked_model("ModelManager_ActiveBundle") or f"{DEFAULT_MODEL} (Default)"
+    big = self._picked_model("ModelManager_ActiveBundleChestnut")
+    if big is None and not link_on():  # with nothing picked, Jetlink chooses the model itself and does not say which
+      big = f"{DEFAULT_BIG_MODEL} (Default)"
+    return small, big
+
   def _opview_params(self) -> dict[str, Any]:
+    small_model, big_model = self._model_names()
     brand, flags, openpilot_long = self._car_info()
     # friction and lateral acceleration factor set by hand; the 3X's developer figures show these instead of the learned ones
     torque_override = all(self._param_bool(k) for k in ("EnforceTorqueControl", "CustomTorqueParams", "TorqueParamsOverrideEnabled"))
     return {
       "CarBrand": brand,
       "CarFlags": flags,
+      "ModelName": small_model,
+      "BigModelName": big_model,
       # the comma's screen shows the wide camera at low speed when openpilot controls the speed; opview follows it
       "OpenpilotLongitudinalControl": openpilot_long,
       "IsMetric": self._param_bool("IsMetric"),

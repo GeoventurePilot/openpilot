@@ -96,3 +96,28 @@ def test_green_light_is_sent_between_the_paced_messages(proxy, monkeypatch):
   proxy.sm.green = True
   proxy.update()
   assert plans() == [False, True]
+
+
+def test_model_names(proxy, params, monkeypatch):
+  link = [False]
+  monkeypatch.setattr(opview, "link_on", lambda: link[0])
+  out = proxy._opview_params()
+  assert out["ModelName"] == f"{opview.DEFAULT_MODEL} (Default)"
+  assert out["BigModelName"] == f"{opview.DEFAULT_BIG_MODEL} (Default)"
+  link[0] = True  # Jetlink picks its own default
+  assert proxy._opview_params()["BigModelName"] is None
+
+  params.put("ModelManager_ActiveBundle", {"displayName": "Small One"}, block=True)
+  params.put("ModelManager_ActiveBundleChestnut", {"displayName": "Big One"}, block=True)
+  out = proxy._opview_params()
+  assert (out["ModelName"], out["BigModelName"]) == ("Small One", "Big One")
+
+  # the stock runner only runs the defaults, whatever is picked
+  params.put("ModelRunnerTypeCache", opview.STOCK_RUNNER, block=True)
+  assert proxy._opview_params()["ModelName"] == f"{opview.DEFAULT_MODEL} (Default)"
+
+
+def test_model_message_says_which_model_made_it():
+  ev = log.Event.new_message()
+  ev.init("modelV2").big = True
+  assert opview.opview_model(ev.as_reader().modelV2)["big"] is True
