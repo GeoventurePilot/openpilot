@@ -121,3 +121,40 @@ def test_model_message_says_which_model_made_it():
   ev = log.Event.new_message()
   ev.init("modelV2").big = True
   assert opview.opview_model(ev.as_reader().modelV2)["big"] is True
+
+
+class FakeGps(FakeSubMaster):
+  def __init__(self, services):
+    self.updated = {s: s == "gpsLocationExternal" for s in services}
+    self.logMonoTime = dict.fromkeys(services, 1)
+    self.valid = dict.fromkeys(services, True)
+
+  def __getitem__(self, service):
+    ev = log.Event.new_message()
+    gps = ev.init(service)
+    gps.latitude, gps.altitude = 45.5, 90.
+    return getattr(ev.as_reader(), service)
+
+
+def test_an_app_that_asks_for_gps_gets_it_whole_and_others_never_get_the_position(params):
+  def sent(asked):
+    p = opview.OpviewOutgoingMessageProxy(asked)
+    p.params = params
+    assert len(p.services) == len(set(p.services))
+    channel = FakeChannel()
+    p.channels, p.sm = [channel], FakeGps(p.services)
+    p.update()
+    return next(m["data"] for m in channel.sent if m["type"] == "gpsLocationExternal")
+
+  assert sent(["carState", "gpsLocationExternal"])["latitude"] == 45.5  # RiView's map
+  assert "latitude" not in sent(["carState"])
+  assert sent(["carState"])["altitude"] == 90.
+
+
+def test_what_the_3x_is_set_to_draw(proxy, params):
+  out = proxy._opview_params()
+  assert (out["DevUIInfo"], out["ChevronInfo"], out["GpsBadgeSpeedAccMax"]) == (0, 4, 15)  # the comma's own defaults
+  params.put("DevUIInfo", 3, block=True)
+  params.put_bool("RocketFuel", True, block=True)
+  out = proxy._opview_params()
+  assert (out["DevUIInfo"], out["RocketFuel"]) == (3, True)

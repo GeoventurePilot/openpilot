@@ -158,3 +158,29 @@ def test_the_angle_sent_to_the_truck_is_kept():
   out = opview_slim.slim("carOutput", _reader("carOutput", build))
   assert out["actuatorsOutput"]["steeringAngleDeg"] == 4.5
   assert "gas" not in out["actuatorsOutput"]
+
+
+def test_extras_leave_the_position_out():
+  def build(g):
+    g.latitude, g.longitude, g.speed, g.altitude = 45.123456, -75.123456, 12.3456, 90.
+  for service in ("gpsLocation", "gpsLocationExternal"):
+    out = opview_slim.slim(service, _reader(service, build), extra=True)
+    assert out["speed"] == 12.346 and out["altitude"] == 90.
+    assert "latitude" not in out and "longitude" not in out
+
+
+def test_extras_are_slowed():
+  assert set(opview_slim.OPVIEW_EXTRA_FIELDS) == set(opview_slim.OPVIEW_EXTRA_RATES_HZ)
+  for service in opview_slim.OPVIEW_EXTRA_FIELDS:
+    assert opview_slim.min_gap_s(service, extra=True) >= 0.09
+
+
+def test_face_and_road_tilt():
+  def face(d):
+    d.leftDriverData.faceOrientation = [0.1, 0.2, 0.3]
+  out = opview_slim.slim("driverStateV2", _reader("driverStateV2", face), extra=True)
+  assert out["leftDriverData"] == {"faceOrientation": [0.1, 0.2, 0.3]}
+
+  def roll(v):
+    v.roll = 0.01234
+  assert opview_slim.slim("vehicleParameters", _reader("vehicleParameters", roll), extra=True) == {"roll": 0.01234}

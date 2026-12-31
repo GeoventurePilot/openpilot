@@ -83,7 +83,8 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
   opviewParams message with the UI settings the app cannot otherwise see, and data-health logging."""
 
   def __init__(self, services: list[str], enabled: bool = True):
-    super().__init__(services, enabled, raw=False)
+    self._extras = set(opview_slim.OPVIEW_EXTRA_FIELDS) - set(services)
+    super().__init__([*services, *sorted(self._extras)], enabled, raw=False)
     self.params = Params()
     self._last_sent: dict[str, float] = {}
     self._last_params_sent = 0.
@@ -197,6 +198,17 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
       "BlindSpot": self._param_bool("BlindSpot"),
       "LaneCenteringEnabled": self._param_bool("LaneCenteringEnabled"),
       "StandstillTimer": self._param_bool("StandstillTimer"),
+      # what the 3X's screen is set to draw
+      "HideVEgoUI": self._param_bool("HideVEgoUI"),
+      "DevUIInfo": self._param_int("DevUIInfo"),
+      "ChevronInfo": self._param_int("ChevronInfo"),
+      "RocketFuel": self._param_bool("RocketFuel"),
+      "RainbowMode": self._param_bool("RainbowMode"),
+      "GpsBadgeEnabled": self._param_bool("GpsBadgeEnabled"),
+      "GpsBadgeSpeedAccMax": self._param_int("GpsBadgeSpeedAccMax"),
+      "GpsBadgeMatchTol": self._param_int("GpsBadgeMatchTol"),
+      "GpsBadgeDebounce": self._param_int("GpsBadgeDebounce"),
+      "GpsBadgeGpsHold": self._param_int("GpsBadgeGpsHold"),
       "TorqueOverrideFriction": self._param_float("TorqueParamsOverrideFriction") if torque_override else None,
       "TorqueOverrideLatAccelFactor": self._param_float("TorqueParamsOverrideLatAccelFactor") if torque_override else None,
     }
@@ -209,12 +221,13 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
       if not updated:
         continue
       # each service at its own rate, cut down to the fields the app reads (opview_slim.py)
-      gap = opview_slim.min_gap_s(service)
+      extra = service in self._extras
+      gap = opview_slim.min_gap_s(service, extra)
       if gap is not None:
         if now - self._last_sent.get(service, 0.) < gap and not opview_slim.urgent(service, self.sm[service]):
           continue
         self._last_sent[service] = now
-      msg_dict = opview_model(self.sm[service]) if service == "modelV2" else opview_slim.slim(service, self.sm[service])
+      msg_dict = opview_model(self.sm[service]) if service == "modelV2" else opview_slim.slim(service, self.sm[service], extra)
       mono_time, valid = self.sm.logMonoTime[service], self.sm.valid[service]
       outgoing_msg = {"type": service, "logMonoTime": mono_time, "valid": valid, "data": msg_dict}
       self._send(json.dumps(outgoing_msg).encode())

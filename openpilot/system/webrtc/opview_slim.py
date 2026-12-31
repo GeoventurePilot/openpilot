@@ -28,6 +28,8 @@ _DM = {
   # older openpilot: flat fields
   "isActiveMode": True, "faceDetected": True, "awarenessStatus": True,
 }
+_GPS = {"speed": True, "speedAccuracy": True, "altitude": True, "bearingDeg": True, "bearingAccuracyDeg": True,
+        "horizontalAccuracy": True}
 
 OPVIEW_FIELDS: dict[str, dict] = {
   "carState": {
@@ -45,7 +47,7 @@ OPVIEW_FIELDS: dict[str, dict] = {
   "controlsState": {
     # curvatures, typically 0.0001 to 0.01 1/m: three places made the angle-steering torque bar move in coarse steps
     "curvature": 6, "desiredCurvature": 6, "vCruiseDEPRECATED": True,
-    "lateralControlState": {UNION: {"saturated": True}},
+    "lateralControlState": {UNION: {"saturated": True, "steeringAngleDesiredDeg": True}},
   },
   "radarState": {"leadOne": _LEAD, "leadTwo": _LEAD},
   "deviceState": {
@@ -92,6 +94,19 @@ OPVIEW_FIELDS: dict[str, dict] = {
   "lateralTorqueParameters": {"valid": True, "latAccelFactorFiltered": True, "frictionCoefficientFiltered": True},
 }
 
+# Sent to an app that did not ask for the service: just what the 3X's own screen draws from it. GeoRivView does not
+# ask, because a branch without this would send it the whole messages. An app that does ask gets what it always has:
+# RiView's map needs the position in gpsLocationExternal.
+OPVIEW_EXTRA_FIELDS: dict[str, dict] = {
+  "lateralTorqueParameters": OPVIEW_FIELDS["lateralTorqueParameters"],
+  "vehicleParameters": {"roll": 5},
+  # the GPS/WHEEL badge, heading and altitude; never the position
+  "gpsLocation": _GPS, "gpsLocationExternal": _GPS,
+  # the driver's face
+  "driverStateV2": {"leftDriverData": {"faceOrientation": True}, "rightDriverData": {"faceOrientation": True}},
+}
+OPVIEW_EXTRA_RATES_HZ = {"lateralTorqueParameters": 1., "vehicleParameters": 10., "gpsLocation": 2., "gpsLocationExternal": 2., "driverStateV2": 10.}
+
 # messages per second per service. modelV2 drives opview's redraw and is never thinned; anything not listed is
 # thinned to OPVIEW_DEFAULT_RATE_HZ when it is published faster
 OPVIEW_DEFAULT_RATE_HZ = 20.
@@ -108,8 +123,10 @@ OPVIEW_RATES_HZ: dict[str, float] = {
 }
 
 
-def min_gap_s(service: str) -> float | None:
-  """shortest time between two sends of [service]; None: send every message"""
+def min_gap_s(service: str, extra: bool = False) -> float | None:
+  """shortest time between two sends of [service]; None: send every message. [extra]: the app did not ask for it"""
+  if extra:
+    return 0.9 / OPVIEW_EXTRA_RATES_HZ[service]
   if service == "modelV2":
     return None
   # 0.9 of the period: the send loop wakes about every 10 ms, so a full period would land a little under the rate
@@ -167,8 +184,10 @@ def pick(reader: Any, spec: dict) -> Any:
   return out
 
 
-def slim(service: str, msg: Any) -> Any:
-  """the JSON-ready payload opview gets for one [service] message"""
+def slim(service: str, msg: Any, extra: bool = False) -> Any:
+  """the JSON-ready payload opview gets for one [service] message. [extra]: the app did not ask for it"""
+  if extra:
+    return pick(msg, OPVIEW_EXTRA_FIELDS[service])
   spec = OPVIEW_FIELDS.get(service)
   if spec is not None:
     return pick(msg, spec)
