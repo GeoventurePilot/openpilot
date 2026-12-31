@@ -54,12 +54,13 @@ def incoming_services(requested: list[str], opview: bool) -> list[str]:
 
 
 def opview_model(m) -> dict[str, Any]:
-  # only the modelV2 fields opview draws (path, lane lines, road edges, acceleration, confidence);
+  # only the modelV2 fields opview draws (path, lane lines, Blendful's center line, road edges, acceleration, confidence);
   # the full message is ~32 kB of JSON and most of webrtcd's work at 20 Hz
   return {
     "position": _xyz(m.position),
     "laneLines": [_xyz(line) for line in m.laneLines],
     "laneLineProbs": [round(p, 3) for p in m.laneLineProbs],
+    "laneLineStds": [round(sd, 3) for sd in m.laneLineStds],
     "roadEdges": [_xyz(edge) for edge in m.roadEdges],
     "roadEdgeStds": [round(sd, 3) for sd in m.roadEdgeStds],
     "acceleration": {"x": [round(a, 3) for a in m.acceleration.x]},
@@ -80,7 +81,7 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
     self.params = Params()
     self._last_sent: dict[str, float] = {}
     self._last_params_sent = 0.
-    self._car: tuple[str, int] | None = None
+    self._car: tuple[str, int, bool] | None = None
     # data health, for the saved logs (swaglog): a frozen opview overlay can then be traced to the comma or not
     self._stats = {"sent": 0, "queued": 0, "closed": 0, "failures": 0, "bytes": 0}
     self._last_stats_log = time.monotonic()
@@ -119,14 +120,14 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
       cloudlog.event("webrtcd.opview.send_failure", failures=self._stats["failures"],
                      exception=traceback.format_exc(limit=4), error=True)
 
-  def _car_brand_flags(self) -> tuple[str, int]:
+  def _car_info(self) -> tuple[str, int, bool]:
     # carParams is only published every ~50 s, so use the copy the car interface saves at start-up
     if self._car is None:
       cp_bytes = self.params.get("CarParamsPersistent")
       if not cp_bytes:
-        return "", 0
+        return "", 0, False
       cp = messaging.log_from_bytes(cp_bytes, car.CarParams)
-      self._car = (cp.brand, cp.flags)
+      self._car = (cp.brand, cp.flags, cp.openpilotLongitudinalControl)
     return self._car
 
   def _param_bool(self, key: str) -> bool:
@@ -142,13 +143,24 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
     except (UnknownKeyName, TypeError, ValueError):
       return 0
 
+  def _param_float(self, key: str) -> float | None:
+    try:
+      return float(self.params.get(key, return_default=True))
+    except (UnknownKeyName, TypeError, ValueError):
+      return None
+
   def _opview_params(self) -> dict[str, Any]:
-    brand, flags = self._car_brand_flags()
+    brand, flags, openpilot_long = self._car_info()
+    # friction and lateral acceleration factor set by hand; the 3X's developer figures show these instead of the learned ones
+    torque_override = all(self._param_bool(k) for k in ("EnforceTorqueControl", "CustomTorqueParams", "TorqueParamsOverrideEnabled"))
     return {
       "CarBrand": brand,
       "CarFlags": flags,
+      # the comma's screen shows the wide camera at low speed when openpilot controls the speed; opview follows it
+      "OpenpilotLongitudinalControl": openpilot_long,
       "IsMetric": self._param_bool("IsMetric"),
       "SpeedLimitMode": self._param_int("SpeedLimitMode"),
+      "SpeedLimitAssistPaused": self._param_bool("SpeedLimitAssistPaused"),
       "RoadNameToggle": self._param_bool("RoadNameToggle"),
       "RivianForceTorqueSteer": self._param_bool("RivianForceTorqueSteer"),
       "TrueVEgoUI": self._param_bool("TrueVEgoUI"),
@@ -157,6 +169,9 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
       "ShowTurnSignals": self._param_bool("ShowTurnSignals"),
       "BlindSpot": self._param_bool("BlindSpot"),
       "LaneCenteringEnabled": self._param_bool("LaneCenteringEnabled"),
+      "StandstillTimer": self._param_bool("StandstillTimer"),
+      "TorqueOverrideFriction": self._param_float("TorqueParamsOverrideFriction") if torque_override else None,
+      "TorqueOverrideLatAccelFactor": self._param_float("TorqueParamsOverrideLatAccelFactor") if torque_override else None,
     }
 
   def update(self):
@@ -169,7 +184,7 @@ class OpviewOutgoingMessageProxy(CerealOutgoingMessageProxy):
       # each service at its own rate, cut down to the fields the app reads (opview_slim.py)
       gap = opview_slim.min_gap_s(service)
       if gap is not None:
-        if now - self._last_sent.get(service, 0.) < gap:
+        if now - self._last_sent.get(service, 0.) < gap and not opview_slim.urgent(service, self.sm[service]):
           continue
         self._last_sent[service] = now
       msg_dict = opview_model(self.sm[service]) if service == "modelV2" else opview_slim.slim(service, self.sm[service])

@@ -35,6 +35,7 @@ OPVIEW_FIELDS: dict[str, dict] = {
     "steeringAngleDeg": True, "steeringRateDeg": True, "steeringTorque": True,
     "leftBlinker": True, "rightBlinker": True, "leftBlindspot": True, "rightBlindspot": True,
     "gasPressed": True, "brakePressed": True, "gearShifter": True,
+    "standstill": True, "steeringPressed": True, "steeringTorqueEps": True,
     "cruiseState": {"enabled": True},
   },
   "selfdriveState": {
@@ -57,16 +58,23 @@ OPVIEW_FIELDS: dict[str, dict] = {
   "liveCalibration": {"rpyCalib": True, "wideFromDeviceEuler": True, "calStatus": True, "calPerc": True, "height": True},
   "longitudinalPlan": {},  # Explicit omission; absent services use the whole-message fallback.
   "longitudinalPlanSP": {
+    # "Use Legacy (Chill) Speed Control" is on: light blue set speed. longitudinalPlanSource says what holds the speed down
+    "modelSpeedOff": True, "longitudinalPlanSource": True,
+    "smartCruiseControl": {
+      "vision": {"enabled": True, "active": True}, "map": {"enabled": True, "active": True},
+      "curve": {"enabled": True, "active": True, "governorActive": True},
+    },
+    "e2eAlerts": {"greenLightAlert": True, "leadDepartAlert": True},
     "speedLimit": {
       "resolver": {
         "speedLimit": True, "speedLimitLast": True, "speedLimitOffset": True, "speedLimitValid": True,
         "speedLimitLastValid": True, "speedLimitFinalLast": True, "source": True,
       },
-      "assist": {"state": True},
+      "assist": {"state": True, "active": True, "vTarget": True},
     },
   },
   "liveMapDataSP": {"speedLimitAheadValid": True, "speedLimitAhead": True, "speedLimitAheadDistance": True, "roadName": True},
-  "carControl": {"latActive": True, "longActive": True, "actuators": {"accel": True, "steeringAngleDeg": True}},
+  "carControl": {"latActive": True, "longActive": True, "cruiseControl": {"override": True}, "actuators": {"accel": True, "steeringAngleDeg": True}},
   "carOutput": {"actuatorsOutput": {"torque": True, "torqueOutputCan": True}},
   # the lane centering indicator; whole, carControlSP would also carry its list of params
   "carControlSP": {"laneCentering": {
@@ -77,6 +85,10 @@ OPVIEW_FIELDS: dict[str, dict] = {
   "selfdriveStateSP": {"mads": {"state": True, "enabled": True, "available": True}},
   "onroadEvents": {"name": True, "overrideLongitudinal": True, "overrideLateral": True},
   "driverMonitoringState": _DM,
+  # the Blendful center line, with modelV2's laneLineStds
+  "modelDataV2SP": {"blendfulTrust": True, "blendfulLeftProb": True, "blendfulRightProb": True, "blendfulLaneWidth": True},
+  # the developer figures; whole, this also carries every point behind the estimate
+  "lateralTorqueParameters": {"valid": True, "latAccelFactorFiltered": True, "frictionCoefficientFiltered": True},
 }
 
 # messages per second per service. modelV2 drives opview's redraw and is never thinned; anything not listed is
@@ -91,7 +103,7 @@ OPVIEW_RATES_HZ: dict[str, float] = {
   "longitudinalPlan": 5., "longitudinalPlanSP": 5.,
   # slow-changing
   "liveMapDataSP": 2., "deviceState": 2., "extrinsicsCalibration": 2., "liveCalibration": 2.,
-  "narrowRoadCameraState": 1., "roadCameraState": 1.,
+  "narrowRoadCameraState": 1., "roadCameraState": 1., "lateralTorqueParameters": 1.,
 }
 
 
@@ -101,6 +113,11 @@ def min_gap_s(service: str) -> float | None:
     return None
   # 0.9 of the period: the send loop wakes about every 10 ms, so a full period would land a little under the rate
   return 0.9 / OPVIEW_RATES_HZ.get(service, OPVIEW_DEFAULT_RATE_HZ)
+
+
+def urgent(service: str, msg: Any) -> bool:
+  """[msg] must be sent whatever the service's rate: the green light and lead departing alerts are on for one message only"""
+  return service == "longitudinalPlanSP" and (msg.e2eAlerts.greenLightAlert or msg.e2eAlerts.leadDepartAlert)
 
 
 def rounded(value: Any, digits: int = FLOAT_DIGITS) -> Any:
