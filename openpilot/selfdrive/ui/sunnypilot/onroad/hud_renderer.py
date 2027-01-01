@@ -228,6 +228,7 @@ class HudRendererSP(HudRenderer):
       self.lane_centering_indicator.render(self._above_bottom_bars(rect))
     if self.bottom_display_button.visible():
       self.bottom_display_button.render(self.bottom_display_button.place(rect))
+      self.bottom_display_button.draw_label(self._above_bottom_bars(rect))
     self.road_name_renderer.render(rect)
     self.speed_limit_renderer.sla_paused = self.sla_pause_button.visible() and self.sla_pause_button.paused
     self.speed_limit_renderer.render(rect)

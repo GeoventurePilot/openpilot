@@ -32,7 +32,8 @@ def _button():
   btn.saved = {}
   btn._params = SimpleNamespace(put_bool=btn.saved.__setitem__)
   btn._chosen = BottomDisplay.NONE
-  btn._chosen_at = -bd.HOLD_S
+  btn._chosen_at = float('-inf')
+  btn._font = None
   btn._click_delay = None
   btn._click_callback = None
   return btn
@@ -86,6 +87,49 @@ def test_a_late_read_of_the_old_settings_does_not_flash_the_old_choice(settings,
   settings(arc=True, display=False)
   btn.update()
   assert shown_bottom_display() == BottomDisplay.STEERING_ARC
+
+
+def test_a_tap_names_the_new_display_for_a_moment(settings, monkeypatch):
+  now = [100.0]
+  monkeypatch.setattr(bd.time, "monotonic", lambda: now[0])
+  settings(arc=True, display=False)
+  btn = _button()
+  assert btn.label() == ""
+  btn.swap()
+  assert btn.label() == "Lane Centering"
+  now[0] += 1
+  btn.swap()
+  assert btn.label() == "Steering Arc"
+  now[0] += bd.LABEL_S - 0.1
+  assert btn.label() == "Steering Arc"
+  now[0] += 0.1
+  assert btn.label() == ""
+
+
+def test_the_name_goes_away_when_lane_centering_is_turned_off(settings):
+  settings(arc=True, display=False)
+  btn = _button()
+  btn.swap()
+  settings(arc=True, display=True, enabled=False)
+  assert btn.label() == ""
+
+
+def test_the_name_is_centered_and_clear_of_the_display_below(settings, monkeypatch):
+  settings(arc=True, display=False)
+  btn = _button()
+  pills, texts = [], []
+  monkeypatch.setattr(bd, "measure_text_cached", lambda font, text, size: rl.Vector2(300, 46))
+  monkeypatch.setattr(bd, "rl", SimpleNamespace(
+    Rectangle=rl.Rectangle, Vector2=rl.Vector2, Color=rl.Color,
+    draw_rectangle_rounded=lambda r, *args: pills.append(r), draw_text_ex=lambda font, text, *args: texts.append(text)))
+  btn.draw_label(SCREEN)
+  assert pills == [] and texts == []
+  btn.swap()
+  btn.draw_label(SCREEN)
+  pill, = pills
+  assert texts == ["Lane Centering"]
+  assert pill.x + pill.width / 2 == pytest.approx(SCREEN.x + SCREEN.width / 2)
+  assert pill.y + pill.height < SCREEN.y + SCREEN.height - lci.PILL_BOTTOM_GAP - lci.PILL_H
 
 
 def test_the_tap_target_is_the_bottom_center():
